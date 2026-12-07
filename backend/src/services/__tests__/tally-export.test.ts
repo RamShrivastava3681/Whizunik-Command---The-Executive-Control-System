@@ -272,7 +272,7 @@ describe("Voucher Serializers", () => {
         partyStateForInvoice(record, { debtorsById: sharedCtx.debtorsById }),
     });
     expect(res.errors).toHaveLength(0);
-    expect(res.xml).toContain('<VOUCHER VCHTYPE="Sales" ACTION="Create" OBJVIEW="Invoice Voucher View">');
+    expect(res.xml).toContain('<VOUCHER VCHTYPE="SALES INVOICE" ACTION="Create" OBJVIEW="Invoice Voucher View">');
     expect(res.xml).toContain("<REFERENCE>ADV-26/27-SI-005</REFERENCE>");
     expect(res.xml).toContain("<VCHENTRYMODE>Item Invoice</VCHENTRYMODE>");
     expect(res.xml).toContain("<ISINVOICE>Yes</ISINVOICE>");

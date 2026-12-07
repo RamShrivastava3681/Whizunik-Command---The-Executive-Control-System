@@ -283,7 +283,7 @@ export function serializeSalesVoucher(inv: any, ctx: SalesBuildContext) {
   const parts = [
     tag("DATE", tallyDate(inv.issueDate)),
     tag("VCHSTATUSDATE", tallyDate(inv.issueDate)),
-    tag("VOUCHERTYPENAME", "Sales"),
+    tag("VOUCHERTYPENAME", "SALES INVOICE"),
     tag("VOUCHERNUMBER", inv.invoiceNumber),
     tag("PERSISTEDVIEW", "Invoice Voucher View"),
     tag("VCHENTRYMODE", "Item Invoice"),
@@ -335,7 +335,7 @@ export function serializeSalesVoucher(inv: any, ctx: SalesBuildContext) {
     body,
   ];
 
-  const xml = `<VOUCHER VCHTYPE="Sales" ACTION="Create" OBJVIEW="Invoice Voucher View">${parts.join("")}</VOUCHER>`;
+  const xml = `<VOUCHER VCHTYPE="SALES INVOICE" ACTION="Create" OBJVIEW="Invoice Voucher View">${parts.join("")}</VOUCHER>`;
 
   return {
     xml,
