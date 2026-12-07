@@ -22,6 +22,7 @@ import {
   Settings2,
   ShieldAlert,
   ShieldCheck,
+  ShoppingBag,
   UploadCloud,
   XCircle,
 } from "lucide-react";
@@ -208,6 +209,7 @@ function TallyIntegrationPage() {
             <TabsTrigger value="overview">Overview Dashboard</TabsTrigger>
             <TabsTrigger value="masters">Master Export</TabsTrigger>
             <TabsTrigger value="transactions">Transaction Export</TabsTrigger>
+            <TabsTrigger value="marketplace">Market Place Export</TabsTrigger>
             <TabsTrigger value="history">Export History</TabsTrigger>
             <TabsTrigger value="reverse-import">Reverse Import</TabsTrigger>
             <TabsTrigger value="config">Configuration & Mapping</TabsTrigger>
@@ -256,6 +258,16 @@ function TallyIntegrationPage() {
                 qc.invalidateQueries({ queryKey: ["tally-batches"] });
               }}
             />
+          </TabsContent>
+
+          <TabsContent value="marketplace">
+            <Card title="Market Place Export">
+              <EmptyState
+                icon={<ShoppingBag className="h-5 w-5" />}
+                title="No Marketplace Invoices"
+                description="There are currently no marketplace invoices available to export. Once marketplace orders are invoiced, they will appear here for Tally export."
+              />
+            </Card>
           </TabsContent>
 
           <TabsContent value="history">

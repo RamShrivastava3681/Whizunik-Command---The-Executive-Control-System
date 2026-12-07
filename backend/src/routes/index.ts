@@ -7585,10 +7585,14 @@ async function buildTallyXml(inv: any): Promise<{ xml: string; number: string }>
       </REQUESTDESC>
       <REQUESTDATA>
         <TALLYMESSAGE xmlns:UDF="TALLYUDF">
-          <VOUCHER REMOTEID="${number}" VCHTYPE="Sales" ACTION="Create" OBJVIEW="Accounting Voucher View">
+          <VOUCHER REMOTEID="${number}" VCHTYPE="SALES INVOICE" ACTION="Create" OBJVIEW="Invoice Voucher View">
             <DATE>${issueDate}</DATE>
-            <VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>
+            <VCHSTATUSDATE>${issueDate}</VCHSTATUSDATE>
+            <VOUCHERTYPENAME>SALES INVOICE</VOUCHERTYPENAME>
             <VOUCHERNUMBER>${number}</VOUCHERNUMBER>
+            <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>
+            <VCHENTRYMODE>Item Invoice</VCHENTRYMODE>
+            <ISINVOICE>Yes</ISINVOICE>
             <REFERENCE>${ref}</REFERENCE>
             <DATE>${issueDate}</DATE>
             <PARTYLEDGERNAME>${partyName}</PARTYLEDGERNAME>
