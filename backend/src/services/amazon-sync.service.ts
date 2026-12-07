@@ -14,6 +14,8 @@ import {
   isAmazonOrderWithinRetention,
 } from "../lib/amazon-order-retention.js";
 import { amazonApplicationStatus, type DashboardStatus } from "../lib/amazon-application-status.js";
+import { amazonSyncClientIds, sharedAmazonClientId } from "../lib/amazon-client.js";
+import { syncMarketplaceSalesOrders } from "./marketplace-sales-orders.service.js";
 
 type Module = SyncStatusModel.MarketplaceAmazonSyncStatus["module"];
 
@@ -296,6 +298,26 @@ export class AmazonSyncService {
         log.warn({ operation: "syncAll", stage: "after", config: { failedModule: module, status: result.status, error: result.error } });
       }
     }
+    // Mirror marketplace orders into the WhizUnik Sales Order list. Runs after
+    // orders and items so new orders arrive with their lines; idempotent, and a
+    // failure here never fails the Amazon sync itself.
+    const ordersStatus = results["orders"]?.status;
+    if (ordersStatus && !["Failed", "AuthenticationError", "AccessRestricted", "NotConfigured"].includes(ordersStatus)) {
+      try {
+        const soResults = await syncMarketplaceSalesOrders(clientId);
+        for (const r of soResults) {
+          log.info({
+            operation: "syncAll.salesOrders",
+            stage: "after",
+            config: { channel: r.channel, seen: r.seen, created: r.created, updated: r.updated, skipped: r.skipped, failed: r.failed },
+          });
+          if (r.failed) log.warn({ operation: "syncAll.salesOrders", stage: "error", config: { channel: r.channel, errors: r.errors.slice(0, 5) } });
+        }
+      } catch (err: any) {
+        log.error({ operation: "syncAll.salesOrders", stage: "error", errorMessage: err?.message || String(err) });
+      }
+    }
+
     log.info({ operation: "syncAll", stage: "after", config: { modulesCompleted: modules.length } });
     return results;
   }
@@ -748,6 +770,8 @@ export class AmazonSyncService {
     let totalUpdated = 0;
     let nextToken: string | null = null;
     let pages = 0;
+    // Filled on the first page, then reused for every SKU in this run.
+    let existingInventory: Map<string, InventoryModel.MarketplaceAmazonInventory> | undefined;
 
     log.info({
       operation: "syncInventory",
@@ -785,16 +809,16 @@ export class AmazonSyncService {
           config: { page: pages, recordsReceived: summaries.length, nextPage: Boolean(nextToken), totalReceived },
         });
 
+        // Read the client's inventory once per run (all pages), not twice per SKU.
+        existingInventory ??= await InventoryModel.mapBySku(clientId);
+
         for (const item of summaries) {
           const normalized = normalizeInventory(clientId, marketplaceId, item);
-          const existing = await InventoryModel.findBySku(clientId, normalized.sellerSku);
-          if (existing) {
-            await InventoryModel.upsert(normalized as any);
-            totalUpdated += 1;
-          } else {
-            await InventoryModel.upsert(normalized as any);
-            totalInserted += 1;
-          }
+          const existing = existingInventory.get(normalized.sellerSku) ?? null;
+          const saved = await InventoryModel.upsert(normalized as any, existing);
+          existingInventory.set(normalized.sellerSku, saved);
+          if (existing) totalUpdated += 1;
+          else totalInserted += 1;
         }
       } while (nextToken);
 
@@ -846,6 +870,8 @@ export class AmazonSyncService {
     let totalParsed = 0;
     let nextToken: string | null = null;
     let pages = 0;
+    // Filled on the first listing, then reused for every SKU in this run.
+    let existingListings: Map<string, ListingModel.MarketplaceAmazonListing> | undefined;
 
     log.info({
       operation: "syncListings",
@@ -911,7 +937,11 @@ export class AmazonSyncService {
           const availability: any[] = Array.isArray(listing.fulfillmentAvailability) ? listing.fulfillmentAvailability : [];
           const merchantStock = availability.find((f) => f.fulfillmentChannelCode === "DEFAULT");
 
-          await ListingModel.upsert({
+          // Read the client's listings once per run (all pages), not once per SKU.
+          // The old per-SKU lookup only saw the newest 1000 listings, so SKUs past
+          // that were saved again as new records on every sync.
+          existingListings ??= await ListingModel.mapBySku(clientId);
+          const savedListing = await ListingModel.upsert({
             clientId,
             marketplaceId,
             sellerSku,
@@ -928,7 +958,8 @@ export class AmazonSyncService {
             listingIssues: issues.length ? issues.map((i) => i.code) : listing.ListingIssues?.map?.((i: any) => i.errorCode) ?? null,
             restrictions: null,
             syncStatus: "Synced",
-          } as any);
+          } as any, existingListings.get(sellerSku) ?? null);
+          existingListings.set(sellerSku, savedListing);
         }
       } while (nextToken);
 
@@ -985,6 +1016,8 @@ export class AmazonSyncService {
     let nextToken: string | null = null;
     let lastUpdatedAfter = null;
     let pages = 0;
+    // Filled once on the first page (see below), then reused for every order.
+    let existingReturns: Map<string, ReturnModel.MarketplaceAmazonReturn> | undefined;
 
     const existing = await SyncStatusModel.findByClientAndModule(clientId, "returns");
     if (existing?.lastCursor) lastUpdatedAfter = existing.lastCursor;
@@ -1027,9 +1060,12 @@ export class AmazonSyncService {
           config: { page: pages, recordsReceived: orders.length, nextPage: Boolean(nextToken), totalReceived },
         });
 
+        // Read the client's returns once per run (all pages), not once per order.
+        existingReturns ??= await ReturnModel.mapByAmazonOrderId(clientId);
+
         for (const order of orders) {
           const amazonOrderId = order.AmazonOrderId;
-          const existingReturn = await ReturnModel.findByAmazonOrderId(clientId, amazonOrderId);
+          const existingReturn = existingReturns.get(amazonOrderId);
           if (existingReturn) continue;
 
           totalParsed += 1;
@@ -1050,7 +1086,7 @@ export class AmazonSyncService {
             quantityReturned = Number(order.NumberOfItems || 0);
           }
 
-          await ReturnModel.create({
+          const createdReturn = await ReturnModel.create({
             clientId,
             amazonOrderId,
             whizunikSalesOrderId: "",
@@ -1064,6 +1100,8 @@ export class AmazonSyncService {
             conditionDescription: null,
             refundStatus: order.OrderStatus?.toLowerCase() === "refunded" ? "Processed" : "Pending",
           } as any);
+          // Same order on a later page of this run must not create a second return.
+          if (createdReturn) existingReturns.set(amazonOrderId, createdReturn as ReturnModel.MarketplaceAmazonReturn);
           totalInserted += 1;
         }
       } while (nextToken);
@@ -1554,7 +1592,16 @@ export function startScheduledSync(intervalMs = 15 * 60 * 1000) {
     try {
       const { scanByType } = await import("../dynamodb.js");
       const clients = await scanByType("User", { limit: 1000 });
-      const clientIds = Array.from(new Set(clients.map((c: any) => c.id).filter(Boolean)));
+      const userIds = clients.map((c: any) => c.id).filter(Boolean) as string[];
+      // With AMAZON_SHARED_CLIENT_ID set this is just that one id, so the shared
+      // seller account is synced once per cycle instead of once per user.
+      const clientIds = amazonSyncClientIds(userIds);
+      const shared = sharedAmazonClientId();
+      if (shared && !userIds.includes(shared)) {
+        console.warn(
+          `[amazon-sync] AMAZON_SHARED_CLIENT_ID=${shared} does not match any user id; Amazon data will be stored under it anyway.`,
+        );
+      }
       for (const clientId of clientIds) {
         try {
           await amazonSync.syncAll(clientId);
