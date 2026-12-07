@@ -17,10 +17,14 @@ import {
   Edit,
   Trash2,
   Loader2,
+  ShoppingBag,
+  RefreshCw,
+  Save,
 } from "lucide-react";
 import api from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import {
   PageHeader,
   Card,
@@ -165,7 +169,8 @@ type WarehouseSection =
   | "samples"
   | "tasks"
   | "inventory"
-  | "transporter";
+  | "transporter"
+  | "marketplace";
 
 const WarehousePanel = lazy(() =>
   import("@/routes/app.warehouse").then((m) => ({ default: m.WarehousePage })),
@@ -452,6 +457,11 @@ function WarehouseWorkbenchPage() {
               label="Transporter"
               active={section === "transporter"}
               onClick={() => setSection("transporter")}
+            />
+            <NavTab
+              label="Marketplace Orders"
+              active={section === "marketplace"}
+              onClick={() => setSection("marketplace")}
             />
           </nav>
         </div>
@@ -773,7 +783,170 @@ function WarehouseWorkbenchPage() {
             </PanelErrorBoundary>
           )}
           {section === "transporter" && <TransporterPanel />}
+          {section === "marketplace" && <MarketplacePanel />}
         </Suspense>
+      )}
+    </div>
+  );
+}
+
+/* ── Marketplace Orders panel — Amazon orders with status updates ── */
+function MarketplacePanel() {
+  const qc = useQueryClient();
+  const [orders, setOrders] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [statusMap, setStatusMap] = useState<Record<string, string>>({});
+  const [updating, setUpdating] = useState<Set<string>>(new Set());
+
+  const AMAZON_STATUSES = ["dispatched", "shipped", "delivered", "pending", "cancelled"];
+
+  useEffect(() => {
+    loadOrders();
+  }, []);
+
+  async function loadOrders() {
+    try {
+      setLoading(true);
+      const data = await api.amazonOrders.list();
+      const list = Array.isArray(data) ? data : [];
+      const initial: Record<string, string> = {};
+      list.forEach((o) => {
+        initial[o.amazonOrderId] = "dispatched";
+      });
+      setOrders(list);
+      setStatusMap(initial);
+    } catch (e: any) {
+      toast.error(e.message || "Failed to load marketplace orders");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleUpdate(amazonOrderId: string) {
+    const newStatus = statusMap[amazonOrderId];
+    if (!newStatus) return;
+    setUpdating((prev) => new Set([...prev, amazonOrderId]));
+    try {
+      await api.amazonOrders.updateStatus(amazonOrderId, { status: newStatus });
+      toast.success(`Order ${amazonOrderId} → ${newStatus}`);
+      loadOrders();
+      qc.invalidateQueries({ queryKey: ["amazon_orders"] });
+    } catch (e: any) {
+      toast.error(e.message || "Status update failed");
+    } finally {
+      setUpdating((prev) => {
+        const next = new Set(prev);
+        next.delete(amazonOrderId);
+        return next;
+      });
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="mx-auto w-full max-w-[1440px] px-4 py-6 md:px-8 md:py-8">
+        <TableSkeleton rows={6} cols={8} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[1440px] px-4 py-6 md:px-8 md:py-8">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h2 className="font-display text-lg font-medium">Marketplace Orders</h2>
+          <p className="text-[10px] text-muted-foreground">
+            Amazon sales orders arrive with status "dispatched". Update their status below.
+          </p>
+        </div>
+        <Button
+          onClick={loadOrders}
+          disabled={loading}
+          className="text-xs"
+        >
+          {loading ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-2 h-3.5 w-3.5" />}
+          Refresh
+        </Button>
+      </div>
+
+      {orders.length === 0 ? (
+        <EmptyState
+          icon={<ShoppingBag className="h-6 w-6" />}
+          title="No marketplace orders"
+          description="No Amazon orders found. Import orders from Amazon Seller Central first."
+        />
+      ) : (
+        <div className="-mx-5 overflow-x-auto table-wrap">
+          <table className="table-premium w-full text-sm">
+            <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              <tr className="border-b border-border bg-muted/40">
+                <th className="px-4 py-2 text-left font-medium">Amazon Order</th>
+                <th className="px-4 py-2 text-left font-medium">Customer</th>
+                <th className="px-4 py-2 text-left font-medium">Product / SKU</th>
+                <th className="px-4 py-2 text-right font-medium">Qty</th>
+                <th className="px-4 py-2 text-right font-medium">Amount</th>
+                <th className="px-4 py-2 text-left font-medium">Order Date</th>
+                <th className="px-4 py-2 text-left font-medium">Status</th>
+                <th className="px-4 py-2 text-right font-medium">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((o) => (
+                <tr
+                  key={o.id}
+                  className="border-b border-border/60 transition-colors hover:bg-muted/30"
+                >
+                  <td className="px-4 py-2.5">
+                    <div className="text-left font-mono text-[13px] font-semibold tracking-tight text-foreground">
+                      {o.amazonOrderId}
+                    </div>
+                  </td>
+                  <td className="px-4 py-2.5 text-[13px]">{o.customerName ?? "—"}</td>
+                  <td className="px-4 py-2.5 text-[13px]">
+                    {o.productName ?? "—"}
+                    <div className="text-[10px] text-muted-foreground mt-0.5">{o.amazonSku ?? "—"}</div>
+                  </td>
+                  <td className="px-4 py-2.5 text-right text-[13px]">{o.quantity ?? 0}</td>
+                  <td className="px-4 py-2.5 text-right text-[13px]">
+                    {fmtMoney(o.sellingPrice ?? 0)}
+                  </td>
+                  <td className="px-4 py-2.5 text-[13px] text-muted-foreground">
+                    {fmtDate(o.orderDate ?? null)}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <select
+                      value={statusMap[o.amazonOrderId] ?? "dispatched"}
+                      onChange={(e) =>
+                        setStatusMap((prev) => ({ ...prev, [o.amazonOrderId]: e.target.value }))
+                      }
+                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-[11px]"
+                    >
+                      {AMAZON_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s.charAt(0).toUpperCase() + s.slice(1)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                    <button
+                      onClick={() => handleUpdate(o.amazonOrderId)}
+                      disabled={updating.has(o.amazonOrderId)}
+                      className="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground shadow-sm transition-all disabled:opacity-50"
+                    >
+                      {updating.has(o.amazonOrderId) ? (
+                        <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />
+                      ) : (
+                        <Save className="mr-1.5 h-3 w-3" />
+                      )}
+                      Update
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
