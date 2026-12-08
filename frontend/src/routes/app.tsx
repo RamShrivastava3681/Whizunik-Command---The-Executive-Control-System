@@ -164,13 +164,16 @@ function buildNavSections(roles: string[]): NavSection[] {
         }
       : null;
 
-  // Sales reps keep their standalone CRM / Naughty List entries — the
-  // workbench replaces the document tabs, not their own tools.
+  // CRM is also available directly from the sidebar for sales reps and admins.
+  const crmSection: NavSection | null =
+    (isSalesRep || isAdmin)
+      ? { type: "single", label: "CRM", icon: Users, to: "/app/crm" }
+      : null;
+
+  // Sales reps keep their standalone Naughty List entry — the workbench
+  // replaces the document tabs, not their own tools.
   const salesRepExtras: NavSection[] = isSalesRep
-    ? [
-        { type: "single", label: "Leads", icon: Users, to: "/app/crm" },
-        { type: "single", label: "Naughty List", icon: AlertTriangle, to: "/app/naughty-list" },
-      ]
+    ? [{ type: "single", label: "Naughty List", icon: AlertTriangle, to: "/app/naughty-list" }]
     : [];
 
   // Reports — visible to everyone (reporting manager gets extra "My Reports")
@@ -260,6 +263,7 @@ function buildNavSections(roles: string[]): NavSection[] {
     tallySection,
     procurementSection,
     salesSection,
+    crmSection,
     marketplaceSection,
     ...salesRepExtras,
     catalogueSection,

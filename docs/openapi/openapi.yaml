@@ -1,0 +1,5923 @@
+openapi: 3.1.0
+info:
+  title: Adventra Platform API
+  version: 1.0.0
+  description: "REST API for the Adventra Platform \xE2\u20AC\u201D a B2B trade finance\
+    \ and order\nmanagement system covering authentication, catalogue, inventory,\
+    \ sales\ninvoicing, procurement, warehouse operations, accounting, cash-flow\n\
+    forecasting, marketplace integrations (Amazon, Flipkart, Myntra), Tally\nexport,\
+    \ e-Way Bill, and reporting.\n\nBase URL: `/api` (health check at `/health`).\n\
+    Auth: JWT in the httpOnly `auth_token` cookie or `Authorization: Bearer`.\nErrors\
+    \ return `{ \"error\": \"<message>\" }`.\n"
+  contact:
+    name: Adventra Platform
+servers:
+- url: http://localhost:4040
+  description: Local development
+- url: '{scheme}://{host}'
+  description: Deployment
+  variables:
+    scheme:
+      default: https
+      enum:
+      - http
+      - https
+    host:
+      default: api.example.com
+security:
+- bearerAuth: []
+- cookieAuth: []
+tags:
+- name: Authentication
+- name: Admin Users
+- name: SKU Masters
+- name: Catalogue
+- name: Products
+- name: Inventory
+- name: Customers
+- name: Suppliers
+- name: Transporters
+- name: Workflow
+- name: Sales Invoices
+- name: Purchase Invoices
+- name: Proformas
+- name: Purchase Orders
+- name: Goods Receipts
+- name: Sales Orders
+- name: Dispatch
+- name: Approvals
+- name: Payments
+- name: Advances
+- name: Credit/Debit Notes
+- name: Purchase Returns
+- name: Expenses
+- name: Accounting
+- name: Cash Flow
+- name: Forecast
+- name: Dashboard
+- name: Alerts
+- name: Reports
+- name: Uploads
+- name: Public
+- name: E-Way Bill
+- name: Tally
+- name: Amazon
+- name: Flipkart
+- name: Myntra
+- name: Marketplace Channels
+paths:
+  /health:
+    get:
+      tags:
+      - Public
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: Service and dependency status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  services:
+                    type: object
+                    additionalProperties: true
+  /auth/signup:
+    post:
+      tags:
+      - Authentication
+      summary: Register a new tenant account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '201':
+          description: Account created; sets auth_token cookie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/login:
+    post:
+      tags:
+      - Authentication
+      summary: Authenticate and receive JWT (cookie + body token)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated; sets auth_token cookie
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/logout:
+    post:
+      tags:
+      - Authentication
+      summary: Clear auth cookie
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /auth/me:
+    get:
+      tags:
+      - Authentication
+      summary: Current authenticated user
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/profile:
+    put:
+      tags:
+      - Authentication
+      summary: Update own profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdate'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /admin/users:
+    get:
+      tags:
+      - Admin Users
+      summary: List users (admin)
+      responses:
+        '200':
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/users/create:
+    post:
+      tags:
+      - Admin Users
+      summary: Create a user (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserCreate'
+      responses:
+        '201':
+          description: Created user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/users/role:
+    put:
+      tags:
+      - Admin Users
+      summary: Assign roles to a user (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - userId
+              - roles
+              properties:
+                userId:
+                  type: string
+                roles:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Role'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /admin/users/managers:
+    get:
+      tags:
+      - Admin Users
+      summary: List available reporting managers
+      responses:
+        '200':
+          description: Managers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserSummary'
+  /admin/users/{userId}/assign-manager:
+    put:
+      tags:
+      - Admin Users
+      summary: Assign a reporting manager to a user
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                managerId:
+                  type:
+                  - string
+                  - 'null'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/users/{managerId}/reports:
+    get:
+      tags:
+      - Admin Users
+      summary: List users reporting to a manager
+      parameters:
+      - name: managerId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Direct reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+  /users/{id}:
+    get:
+      tags:
+      - Admin Users
+      summary: Get a user by id
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/users/{userId}:
+    delete:
+      tags:
+      - Admin Users
+      summary: Delete a user (admin)
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /sku-masters/{type}:
+    get:
+      tags:
+      - SKU Masters
+      summary: List SKU master values by type
+      parameters:
+      - $ref: '#/components/parameters/SkuMasterType'
+      responses:
+        '200':
+          description: Master entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SkuMaster'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags:
+      - SKU Masters
+      summary: Create a SKU master value
+      parameters:
+      - $ref: '#/components/parameters/SkuMasterType'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkuMasterInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkuMaster'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /sku-masters/{id}:
+    put:
+      tags:
+      - SKU Masters
+      summary: Update a SKU master value
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkuMasterInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkuMaster'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /catalogue-settings:
+    get:
+      tags:
+      - Catalogue
+      summary: Get catalogue settings
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    put:
+      tags:
+      - Catalogue
+      summary: Update catalogue settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /products:
+    get:
+      tags:
+      - Products
+      summary: List products
+      parameters:
+      - $ref: '#/components/parameters/Search'
+      - $ref: '#/components/parameters/StatusFilter'
+      responses:
+        '200':
+          description: Products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Product'
+    post:
+      tags:
+      - Products
+      summary: Create a product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '201':
+          description: Created product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /products/create-hierarchy:
+    post:
+      tags:
+      - Products
+      summary: Create parent + variant product hierarchy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created hierarchy
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /products/check-sku:
+    get:
+      tags:
+      - Products
+      summary: Check SKU availability
+      parameters:
+      - name: sku
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Availability result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available:
+                    type: boolean
+                  sku:
+                    type: string
+  /products/bulk-variants:
+    post:
+      tags:
+      - Products
+      summary: Create variants in bulk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created variants
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /products/{id}:
+    get:
+      tags:
+      - Products
+      summary: Get a product
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Products
+      summary: Update a product
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '200':
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - Products
+      summary: Delete a product (cascades stock movements)
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /stock-locations:
+    get:
+      tags:
+      - Inventory
+      summary: List stock locations
+      responses:
+        '200':
+          description: Locations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StockLocation'
+    post:
+      tags:
+      - Inventory
+      summary: Create a stock location
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockLocationInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockLocation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /stock-locations/{id}:
+    get:
+      tags:
+      - Inventory
+      summary: Get a stock location
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Location
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockLocation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Inventory
+      summary: Update a stock location
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockLocationInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockLocation'
+    delete:
+      tags:
+      - Inventory
+      summary: Delete a stock location
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /stock-summary:
+    get:
+      tags:
+      - Inventory
+      summary: Aggregated stock summary
+      parameters:
+      - name: locationId
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Stock summary
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /stock-movements:
+    get:
+      tags:
+      - Inventory
+      summary: List stock movements
+      parameters:
+      - $ref: '#/components/parameters/ProductIdQuery'
+      - name: direction
+        in: query
+        schema:
+          type: string
+          enum:
+          - in
+          - out
+      - name: locationId
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Movements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StockMovement'
+    post:
+      tags:
+      - Inventory
+      summary: Create a stock movement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockMovementInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockMovement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /stock-movements/manual:
+    post:
+      tags:
+      - Inventory
+      summary: Create a manual stock movement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockMovementInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockMovement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /stock-movements/bulk:
+    post:
+      tags:
+      - Inventory
+      summary: Create movements in bulk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - movements
+              properties:
+                movements:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/StockMovementInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /stock-movements/{id}:
+    put:
+      tags:
+      - Inventory
+      summary: Update a stock movement
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockMovementInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockMovement'
+    delete:
+      tags:
+      - Inventory
+      summary: Delete a stock movement
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /stock-movements/{id}/confirm:
+    post:
+      tags:
+      - Inventory
+      summary: Confirm a draft stock movement
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockMovement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /stock-movements/{id}/cancel:
+    post:
+      tags:
+      - Inventory
+      summary: Cancel a draft stock movement
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockMovement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /stock-transfers:
+    post:
+      tags:
+      - Inventory
+      summary: Transfer stock between locations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Transfer created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /stock-transfers/{transferId}/receive:
+    post:
+      tags:
+      - Inventory
+      summary: Receive a stock transfer at destination
+      parameters:
+      - name: transferId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Received
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /marketplace-allocations:
+    get:
+      tags:
+      - Inventory
+      summary: List marketplace stock allocations
+      responses:
+        '200':
+          description: Allocations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Inventory
+      summary: Allocate stock to a marketplace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Allocated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /debtors:
+    get:
+      tags:
+      - Customers
+      summary: List customers (debtors)
+      parameters:
+      - $ref: '#/components/parameters/Search'
+      responses:
+        '200':
+          description: Customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Debtor'
+    post:
+      tags:
+      - Customers
+      summary: Create a customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebtorInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Debtor'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /debtors/{id}:
+    get:
+      tags:
+      - Customers
+      summary: Get a customer
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Customer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Debtor'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Customers
+      summary: Update a customer
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebtorInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Debtor'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - Customers
+      summary: Delete a customer
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /debtors/{id}/payment-terms:
+    get:
+      tags:
+      - Customers
+      summary: List customer payment terms
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Payment terms
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Customers
+      summary: Create a customer payment term
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /debtors/{id}/payment-terms/{termId}:
+    put:
+      tags:
+      - Customers
+      summary: Update a customer payment term
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: termId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    delete:
+      tags:
+      - Customers
+      summary: Delete a customer payment term
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: termId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /debtors/{id}/payment-terms/{termId}/set-default:
+    post:
+      tags:
+      - Customers
+      summary: Set a payment term as default
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: termId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /suppliers:
+    get:
+      tags:
+      - Suppliers
+      summary: List suppliers
+      responses:
+        '200':
+          description: Suppliers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Supplier'
+    post:
+      tags:
+      - Suppliers
+      summary: Create a supplier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supplier'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /suppliers/{id}:
+    put:
+      tags:
+      - Suppliers
+      summary: Update a supplier
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supplier'
+    delete:
+      tags:
+      - Suppliers
+      summary: Delete a supplier
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /suppliers/{id}/credits:
+    get:
+      tags:
+      - Suppliers
+      summary: List supplier credits
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Credits
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /vendors:
+    get:
+      tags:
+      - Suppliers
+      summary: List vendors (legacy master)
+      responses:
+        '200':
+          description: Vendors
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Suppliers
+      summary: Create a vendor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /vendors/{id}:
+    put:
+      tags:
+      - Suppliers
+      summary: Update a vendor
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    delete:
+      tags:
+      - Suppliers
+      summary: Delete a vendor
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /transporters:
+    get:
+      tags:
+      - Transporters
+      summary: List transporters
+      responses:
+        '200':
+          description: Transporters
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Transporters
+      summary: Create a transporter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /transporters/{id}:
+    put:
+      tags:
+      - Transporters
+      summary: Update a transporter
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    delete:
+      tags:
+      - Transporters
+      summary: Delete a transporter
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /workflow-tasks:
+    get:
+      tags:
+      - Workflow
+      summary: List workflow tasks
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+      - name: ownerRole
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /workflow-tasks/doc/{docType}/{docId}:
+    get:
+      tags:
+      - Workflow
+      summary: Get workflow tasks for a document
+      parameters:
+      - $ref: '#/components/parameters/DocType'
+      - $ref: '#/components/parameters/DocId'
+      responses:
+        '200':
+          description: Tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /timeline/{docType}/{docId}:
+    get:
+      tags:
+      - Workflow
+      summary: Get document timeline
+      parameters:
+      - $ref: '#/components/parameters/DocType'
+      - $ref: '#/components/parameters/DocId'
+      responses:
+        '200':
+          description: Timeline entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Workflow
+      summary: Add a timeline entry
+      parameters:
+      - $ref: '#/components/parameters/DocType'
+      - $ref: '#/components/parameters/DocId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+                meta:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /payment-receipts:
+    get:
+      tags:
+      - Payments
+      summary: List payment receipts
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - submitted
+          - verified
+          - rejected
+      responses:
+        '200':
+          description: Receipts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentReceipt'
+    post:
+      tags:
+      - Payments
+      summary: Submit a payment receipt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentReceiptInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /payment-receipts/{id}/verify:
+    post:
+      tags:
+      - Payments
+      summary: Verify a payment receipt
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceipt'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /payment-receipts/{id}/reject:
+    post:
+      tags:
+      - Payments
+      summary: Reject a payment receipt
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceipt'
+  /workflow-settings:
+    get:
+      tags:
+      - Workflow
+      summary: Get workflow settings
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    put:
+      tags:
+      - Workflow
+      summary: Update workflow settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /invoices:
+    get:
+      tags:
+      - Sales Invoices
+      summary: List sales invoices
+      parameters:
+      - $ref: '#/components/parameters/StatusFilter'
+      - name: debtorId
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Invoice'
+    post:
+      tags:
+      - Sales Invoices
+      summary: Create a sales invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /invoices/{id}:
+    get:
+      tags:
+      - Sales Invoices
+      summary: Get a sales invoice
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Invoice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Sales Invoices
+      summary: Update a sales invoice
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    delete:
+      tags:
+      - Sales Invoices
+      summary: Delete a sales invoice
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /invoices/{id}/issue:
+    post:
+      tags:
+      - Sales Invoices
+      summary: Issue an invoice
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /invoices/{id}/irn:
+    post:
+      tags:
+      - Sales Invoices
+      summary: Record e-invoice IRN (locks invoice)
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - irn
+              properties:
+                irn:
+                  type: string
+                irnSource:
+                  type: string
+                irnAcknowledgementNumber:
+                  type: string
+                irnAcknowledgementDate:
+                  type: string
+                signedQrPayload:
+                  type: string
+      responses:
+        '200':
+          description: IRN recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    delete:
+      tags:
+      - Sales Invoices
+      summary: Clear e-invoice IRN
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Cleared
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+  /invoices/{id}/record-irn-ewb:
+    post:
+      tags:
+      - Sales Invoices
+      summary: Record IRN and e-Way Bill details
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+  /invoices/{id}/payment:
+    post:
+      tags:
+      - Sales Invoices
+      summary: Record a payment against an invoice
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - amount
+              properties:
+                amount:
+                  type: number
+                utr:
+                  type: string
+                paymentMode:
+                  type: string
+                receiptDate:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: Payment recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /invoices/{id}/send-noa:
+    post:
+      tags:
+      - Sales Invoices
+      summary: Send Notice of Assignment
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: NOA sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /invoices/{id}/remind-debtor/{token}:
+    get:
+      tags:
+      - Public
+      summary: Public debtor reminder page
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: HTML reminder page
+          content:
+            text/html:
+              schema:
+                type: string
+  /invoices/{id}/qr:
+    get:
+      tags:
+      - Sales Invoices
+      summary: Get invoice signed QR
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: QR payload
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /invoices/{id}/pdf:
+    get:
+      tags:
+      - Sales Invoices
+      summary: Download invoice PDF
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /invoices/{id}/tally-xml:
+    get:
+      tags:
+      - Tally
+      summary: Get invoice Tally XML
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Tally XML
+          content:
+            application/xml:
+              schema:
+                type: string
+  /invoices/{id}/tally-confirm:
+    post:
+      tags:
+      - Tally
+      summary: Mark invoice as Tally-confirmed
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+  /receipts/{id}/tally-xml:
+    get:
+      tags:
+      - Tally
+      summary: Get receipt Tally XML
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Tally XML
+          content:
+            application/xml:
+              schema:
+                type: string
+  /bank-reconciliation/reconcile:
+    post:
+      tags:
+      - Payments
+      summary: Reconcile bank statement against invoices
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Reconcile result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /bank-reconciliation/apply:
+    post:
+      tags:
+      - Payments
+      summary: Apply bank reconciliation matches
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Applied
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /purchase-invoices:
+    get:
+      tags:
+      - Purchase Invoices
+      summary: List purchase invoices
+      parameters:
+      - $ref: '#/components/parameters/StatusFilter'
+      responses:
+        '200':
+          description: Purchase invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PurchaseInvoice'
+    post:
+      tags:
+      - Purchase Invoices
+      summary: Create a purchase invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseInvoiceInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseInvoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /purchase-invoices/{id}:
+    put:
+      tags:
+      - Purchase Invoices
+      summary: Update a purchase invoice
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseInvoiceInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseInvoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    delete:
+      tags:
+      - Purchase Invoices
+      summary: Delete a purchase invoice
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /purchase-invoices/{id}/pdf:
+    get:
+      tags:
+      - Purchase Invoices
+      summary: Download purchase invoice PDF
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /purchase-invoices/{id}/apply-credit:
+    post:
+      tags:
+      - Purchase Invoices
+      summary: Apply supplier credit to a purchase invoice
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseInvoice'
+  /proformas/{id}/pdf:
+    get:
+      tags:
+      - Proformas
+      summary: Download proforma PDF
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /purchase-orders:
+    get:
+      tags:
+      - Proformas
+      summary: List purchase orders / proformas
+      parameters:
+      - name: side
+        in: query
+        schema:
+          type: string
+          enum:
+          - sales
+          - purchase
+      responses:
+        '200':
+          description: Proformas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PurchaseOrder'
+    post:
+      tags:
+      - Proformas
+      summary: Create a purchase order / proforma
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /purchase-orders/{id}:
+    put:
+      tags:
+      - Proformas
+      summary: Update a purchase order / proforma
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+    delete:
+      tags:
+      - Proformas
+      summary: Delete a purchase order / proforma
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /purchase-orders/{id}/convert-to-so:
+    post:
+      tags:
+      - Proformas
+      summary: Convert a proforma to a sales order
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Converted
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /purchase-orders/from-sales-order:
+    post:
+      tags:
+      - Proformas
+      summary: Create purchase order from a sales order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+  /po-clauses:
+    get:
+      tags:
+      - Proformas
+      summary: List PO clauses
+      responses:
+        '200':
+          description: Clauses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Proformas
+      summary: Create a PO clause
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /po-clauses/{id}:
+    delete:
+      tags:
+      - Proformas
+      summary: Delete a PO clause
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /goods-purchase-orders:
+    get:
+      tags:
+      - Purchase Orders
+      summary: List goods purchase orders
+      parameters:
+      - $ref: '#/components/parameters/StatusFilter'
+      responses:
+        '200':
+          description: Goods POs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GoodsPurchaseOrder'
+    post:
+      tags:
+      - Purchase Orders
+      summary: Create a goods purchase order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoodsPurchaseOrderInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsPurchaseOrder'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /goods-purchase-orders/pending-invoices:
+    get:
+      tags:
+      - Purchase Orders
+      summary: List POs pending invoice
+      responses:
+        '200':
+          description: Pending POs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GoodsPurchaseOrder'
+  /goods-purchase-orders/proforma-pending:
+    get:
+      tags:
+      - Purchase Orders
+      summary: List POs pending proforma
+      responses:
+        '200':
+          description: Proforma-pending POs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GoodsPurchaseOrder'
+  /goods-purchase-orders/{id}:
+    put:
+      tags:
+      - Purchase Orders
+      summary: Update a goods purchase order
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoodsPurchaseOrderInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsPurchaseOrder'
+    delete:
+      tags:
+      - Purchase Orders
+      summary: Delete a goods purchase order
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /goods-purchase-orders/{id}/checker-approve:
+    post:
+      tags:
+      - Purchase Orders
+      summary: Checker approval for a goods PO
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsPurchaseOrder'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /goods-purchase-orders/{id}/send-to-supplier:
+    post:
+      tags:
+      - Purchase Orders
+      summary: Send a goods PO to supplier for approval
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /goods-purchase-orders/{id}/pdf:
+    get:
+      tags:
+      - Purchase Orders
+      summary: Download goods PO PDF
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /goods-receipts:
+    get:
+      tags:
+      - Goods Receipts
+      summary: List goods receipts (GRN)
+      responses:
+        '200':
+          description: GRNs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GoodsReceipt'
+    post:
+      tags:
+      - Goods Receipts
+      summary: Create a goods receipt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoodsReceiptInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /goods-receipts/{id}:
+    put:
+      tags:
+      - Goods Receipts
+      summary: Update a goods receipt
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoodsReceiptInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsReceipt'
+    delete:
+      tags:
+      - Goods Receipts
+      summary: Delete a goods receipt
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /goods-receipts/{id}/confirm:
+    post:
+      tags:
+      - Goods Receipts
+      summary: Confirm a goods receipt (credits stock)
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /goods-receipts/{id}/cancel:
+    post:
+      tags:
+      - Goods Receipts
+      summary: Cancel a goods receipt (reverses stock)
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /goods-sales-orders:
+    get:
+      tags:
+      - Sales Orders
+      summary: List goods sales orders
+      parameters:
+      - $ref: '#/components/parameters/StatusFilter'
+      responses:
+        '200':
+          description: Sales orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GoodsSalesOrder'
+    post:
+      tags:
+      - Sales Orders
+      summary: Create a goods sales order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoodsSalesOrderInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsSalesOrder'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /goods-sales-orders/next-buyer-order-no:
+    get:
+      tags:
+      - Sales Orders
+      summary: Preview next buyer order number
+      responses:
+        '200':
+          description: Next number
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  soNumber:
+                    type: string
+  /goods-sales-orders/pending-invoices:
+    get:
+      tags:
+      - Sales Orders
+      summary: List sales orders pending invoice
+      responses:
+        '200':
+          description: Pending SOs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GoodsSalesOrder'
+  /goods-sales-orders/proforma-pending:
+    get:
+      tags:
+      - Sales Orders
+      summary: List sales orders pending proforma
+      responses:
+        '200':
+          description: Proforma-pending SOs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GoodsSalesOrder'
+  /goods-sales-orders/{id}:
+    put:
+      tags:
+      - Sales Orders
+      summary: Update a goods sales order
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoodsSalesOrderInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsSalesOrder'
+    delete:
+      tags:
+      - Sales Orders
+      summary: Delete a goods sales order
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /goods-sales-orders/{id}/pdf:
+    get:
+      tags:
+      - Sales Orders
+      summary: Download sales order PDF
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /goods-sales-orders/{id}/stock-check:
+    get:
+      tags:
+      - Sales Orders
+      summary: Check stock availability for a sales order
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Stock check
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /goods-sales-orders/{id}/sales-review:
+    post:
+      tags:
+      - Sales Orders
+      summary: Sales review of a sales order
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Reviewed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsSalesOrder'
+  /goods-sales-orders/{id}/warehouse-approve:
+    post:
+      tags:
+      - Sales Orders
+      summary: Warehouse approval of a sales order
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - approved
+                  - on_hold
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsSalesOrder'
+  /goods-sales-orders/{id}/checker-approve:
+    post:
+      tags:
+      - Sales Orders
+      summary: Checker approval of a sales order
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsSalesOrder'
+  /goods-sales-orders/{id}/warehouse-signoff:
+    post:
+      tags:
+      - Sales Orders
+      summary: Warehouse sign-off of a sales order
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Signed off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsSalesOrder'
+  /goods-sales-orders/{id}/send-to-debtor:
+    post:
+      tags:
+      - Sales Orders
+      summary: Send sales order to debtor for approval
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /goods-dispatches:
+    get:
+      tags:
+      - Dispatch
+      summary: List goods dispatches
+      responses:
+        '200':
+          description: Dispatches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GoodsDispatch'
+    post:
+      tags:
+      - Dispatch
+      summary: Create a goods dispatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoodsDispatchInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsDispatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /goods-dispatches/{id}:
+    get:
+      tags:
+      - Dispatch
+      summary: Get a goods dispatch
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsDispatch'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Dispatch
+      summary: Update a goods dispatch
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoodsDispatchInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsDispatch'
+    delete:
+      tags:
+      - Dispatch
+      summary: Delete a goods dispatch
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /goods-dispatches/{id}/confirm:
+    post:
+      tags:
+      - Dispatch
+      summary: Confirm a dispatch (debits stock)
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsDispatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /goods-dispatches/{id}/cancel:
+    post:
+      tags:
+      - Dispatch
+      summary: Cancel a dispatch
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsDispatch'
+  /goods-dispatches/{id}/submit-to-finance:
+    post:
+      tags:
+      - Dispatch
+      summary: Submit dispatch to finance
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsDispatch'
+  /goods-dispatches/{id}/send-back:
+    post:
+      tags:
+      - Dispatch
+      summary: Send dispatch back to warehouse
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Sent back
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsDispatch'
+  /goods-dispatches/{id}/shipping-status:
+    post:
+      tags:
+      - Dispatch
+      summary: Update shipping status
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - shippingStatus
+              properties:
+                shippingStatus:
+                  type: string
+                  enum:
+                  - picking
+                  - packed
+                  - awaiting_pick
+                  - dispatched
+                  - in_transit
+                  - delivered
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsDispatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /goods-dispatches/{id}/packing-slip:
+    get:
+      tags:
+      - Dispatch
+      summary: Download packing slip
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /goods-dispatches/{id}/pdf:
+    get:
+      tags:
+      - Dispatch
+      summary: Download dispatch PDF
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /goods-dispatches/{id}/deliver:
+    post:
+      tags:
+      - Dispatch
+      summary: Mark dispatch delivered
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Delivered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsDispatch'
+  /goods-dispatches/{id}/return:
+    post:
+      tags:
+      - Dispatch
+      summary: Mark dispatch returned
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoodsDispatch'
+  /approvals/{token}:
+    get:
+      tags:
+      - Approvals
+      summary: Get a one-time approval request (public)
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Token'
+      responses:
+        '200':
+          description: Approval request
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /approvals/{token}/respond:
+    post:
+      tags:
+      - Approvals
+      summary: Respond to a one-time approval (public)
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Token'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - decision
+              properties:
+                decision:
+                  type: string
+                  enum:
+                  - approved
+                  - rejected
+                comments:
+                  type: string
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /advances:
+    get:
+      tags:
+      - Advances
+      summary: List advances
+      parameters:
+      - name: side
+        in: query
+        schema:
+          type: string
+          enum:
+          - sales
+          - purchase
+      responses:
+        '200':
+          description: Advances
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Advance'
+    post:
+      tags:
+      - Advances
+      summary: Create an advance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdvanceInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Advance'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /advances/{id}:
+    put:
+      tags:
+      - Advances
+      summary: Update an advance
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdvanceInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Advance'
+    delete:
+      tags:
+      - Advances
+      summary: Delete an advance
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /credit-debit-notes:
+    get:
+      tags:
+      - Credit/Debit Notes
+      summary: List credit/debit notes
+      responses:
+        '200':
+          description: Notes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CreditDebitNote'
+    post:
+      tags:
+      - Credit/Debit Notes
+      summary: Create a credit/debit note
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditDebitNoteInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditDebitNote'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /credit-debit-notes/{id}:
+    put:
+      tags:
+      - Credit/Debit Notes
+      summary: Update a credit/debit note
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditDebitNoteInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditDebitNote'
+    delete:
+      tags:
+      - Credit/Debit Notes
+      summary: Delete a credit/debit note
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /purchase-returns:
+    get:
+      tags:
+      - Purchase Returns
+      summary: List purchase returns
+      responses:
+        '200':
+          description: Returns
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PurchaseReturn'
+    post:
+      tags:
+      - Purchase Returns
+      summary: Create a purchase return
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseReturnInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReturn'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /purchase-returns/{id}:
+    get:
+      tags:
+      - Purchase Returns
+      summary: Get a purchase return
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Return
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReturn'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /purchase-returns/{id}/approve:
+    post:
+      tags:
+      - Purchase Returns
+      summary: Approve a purchase return
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReturn'
+  /purchase-returns/{id}/reject:
+    post:
+      tags:
+      - Purchase Returns
+      summary: Reject a purchase return
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReturn'
+  /purchase-returns/{id}/cancel:
+    post:
+      tags:
+      - Purchase Returns
+      summary: Cancel a purchase return
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReturn'
+  /expenses:
+    get:
+      tags:
+      - Expenses
+      summary: List expenses
+      responses:
+        '200':
+          description: Expenses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Expense'
+    post:
+      tags:
+      - Expenses
+      summary: Create an expense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /expenses/{id}:
+    put:
+      tags:
+      - Expenses
+      summary: Update an expense
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+    delete:
+      tags:
+      - Expenses
+      summary: Delete an expense
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /chart-of-accounts:
+    get:
+      tags:
+      - Accounting
+      summary: List chart of accounts
+      responses:
+        '200':
+          description: Accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChartOfAccount'
+    post:
+      tags:
+      - Accounting
+      summary: Create an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChartOfAccountInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChartOfAccount'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /chart-of-accounts/seed:
+    post:
+      tags:
+      - Accounting
+      summary: Seed default accounts
+      responses:
+        '200':
+          description: Seeded
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /chart-of-accounts/{id}:
+    put:
+      tags:
+      - Accounting
+      summary: Update an account
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChartOfAccountInput'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChartOfAccount'
+    delete:
+      tags:
+      - Accounting
+      summary: Delete an account
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /journals:
+    get:
+      tags:
+      - Accounting
+      summary: List journals
+      responses:
+        '200':
+          description: Journals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Journal'
+    post:
+      tags:
+      - Accounting
+      summary: Create a journal entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JournalInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Journal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /journals/{id}:
+    get:
+      tags:
+      - Accounting
+      summary: Get a journal
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Journal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Journal'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - Accounting
+      summary: Delete a journal
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /account-transactions/{accountId}:
+    get:
+      tags:
+      - Accounting
+      summary: List transactions for an account
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /balance-entries:
+    get:
+      tags:
+      - Accounting
+      summary: List balance entries
+      responses:
+        '200':
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Accounting
+      summary: Create a balance entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /balance-entries/{id}:
+    put:
+      tags:
+      - Accounting
+      summary: Update a balance entry
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    delete:
+      tags:
+      - Accounting
+      summary: Delete a balance entry
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /invoice-templates:
+    get:
+      tags:
+      - Sales Invoices
+      summary: Get invoice templates/config
+      responses:
+        '200':
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    put:
+      tags:
+      - Sales Invoices
+      summary: Update invoice templates/config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /dashboard:
+    get:
+      tags:
+      - Dashboard
+      summary: Dashboard summary
+      responses:
+        '200':
+          description: Dashboard metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /alerts:
+    get:
+      tags:
+      - Alerts
+      summary: List alerts
+      responses:
+        '200':
+          description: Alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Alerts
+      summary: Generate alerts
+      responses:
+        '200':
+          description: Generated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /alerts/{id}/read:
+    post:
+      tags:
+      - Alerts
+      summary: Mark an alert read
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Marked
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /audit/activity:
+    get:
+      tags:
+      - Workflow
+      summary: List audit activity
+      responses:
+        '200':
+          description: Activity log
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /reminder-logs:
+    get:
+      tags:
+      - Workflow
+      summary: List reminder logs
+      responses:
+        '200':
+          description: Logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /invoices/{id}/send-reminder:
+    post:
+      tags:
+      - Workflow
+      summary: Send an invoice payment reminder
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /purchase-invoices/{id}/send-reminder:
+    post:
+      tags:
+      - Workflow
+      summary: Send a purchase invoice reminder
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /reminders/run:
+    post:
+      tags:
+      - Workflow
+      summary: Trigger reminder run
+      responses:
+        '200':
+          description: Run result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /reminder-settings:
+    get:
+      tags:
+      - Workflow
+      summary: Get reminder settings
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    put:
+      tags:
+      - Workflow
+      summary: Update reminder settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /forecast:
+    get:
+      tags:
+      - Forecast
+      summary: Get cash/stock forecast
+      responses:
+        '200':
+          description: Forecast
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /forecast-variables:
+    get:
+      tags:
+      - Forecast
+      summary: Get forecast variables
+      responses:
+        '200':
+          description: Variables
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /forecast-variables/recompute:
+    post:
+      tags:
+      - Forecast
+      summary: Recompute forecast variables
+      responses:
+        '200':
+          description: Recomputed
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /crm/leads:
+    get:
+      tags:
+      - Customers
+      summary: List CRM leads
+      responses:
+        '200':
+          description: Leads
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Customers
+      summary: Create a lead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /crm/leads/{id}:
+    put:
+      tags:
+      - Customers
+      summary: Update a lead
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    delete:
+      tags:
+      - Customers
+      summary: Delete a lead
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /crm/opportunities:
+    get:
+      tags:
+      - Customers
+      summary: List opportunities
+      responses:
+        '200':
+          description: Opportunities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Customers
+      summary: Create an opportunity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /crm/opportunities/{id}:
+    put:
+      tags:
+      - Customers
+      summary: Update an opportunity
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    delete:
+      tags:
+      - Customers
+      summary: Delete an opportunity
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /crm/activities:
+    get:
+      tags:
+      - Customers
+      summary: List CRM activities
+      responses:
+        '200':
+          description: Activities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Customers
+      summary: Create a CRM activity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /crm/activities/{id}:
+    put:
+      tags:
+      - Customers
+      summary: Update a CRM activity
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    delete:
+      tags:
+      - Customers
+      summary: Delete a CRM activity
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /submissions:
+    get:
+      tags:
+      - Workflow
+      summary: List submissions
+      responses:
+        '200':
+          description: Submissions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - Workflow
+      summary: Create a submission
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /submissions/{id}:
+    put:
+      tags:
+      - Workflow
+      summary: Update a submission
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    delete:
+      tags:
+      - Workflow
+      summary: Delete a submission
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /requests:
+    get:
+      tags:
+      - Workflow
+      summary: List requests
+      responses:
+        '200':
+          description: Requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /requests/{id}/status:
+    put:
+      tags:
+      - Workflow
+      summary: Update a request status
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /user-progress:
+    get:
+      tags:
+      - Workflow
+      summary: Get user onboarding progress
+      responses:
+        '200':
+          description: Progress
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /reports/buyers:
+    get:
+      tags:
+      - Reports
+      summary: Buyer report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/sales-invoices:
+    get:
+      tags:
+      - Reports
+      summary: Sales invoice report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/purchase-invoices:
+    get:
+      tags:
+      - Reports
+      summary: Purchase invoice report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/aging:
+    get:
+      tags:
+      - Reports
+      summary: Receivables/payables aging report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/proformas:
+    get:
+      tags:
+      - Reports
+      summary: Proforma report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/debtors:
+    get:
+      tags:
+      - Reports
+      summary: Debtor report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/suppliers:
+    get:
+      tags:
+      - Reports
+      summary: Supplier report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/advances:
+    get:
+      tags:
+      - Reports
+      summary: Advances report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/expenses:
+    get:
+      tags:
+      - Reports
+      summary: Expenses report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/inventory:
+    get:
+      tags:
+      - Reports
+      summary: Inventory report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/portfolio:
+    get:
+      tags:
+      - Reports
+      summary: Portfolio report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/balance-sheet:
+    get:
+      tags:
+      - Reports
+      summary: Balance sheet report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /reports/profit-loss:
+    get:
+      tags:
+      - Reports
+      summary: Profit & loss report
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportOk'
+  /upload:
+    post:
+      tags:
+      - Uploads
+      summary: Upload a document file
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+  /document-extract:
+    post:
+      tags:
+      - Uploads
+      summary: Extract data from a document
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Extracted data
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /noa/{token}:
+    get:
+      tags:
+      - Public
+      summary: Notice of Assignment page (public)
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Token'
+      responses:
+        '200':
+          description: HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+  /noa/{token}/respond:
+    post:
+      tags:
+      - Public
+      summary: Respond to Notice of Assignment (public)
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Token'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /eway-bill-credentials:
+    get:
+      tags:
+      - E-Way Bill
+      summary: List e-Way Bill credentials
+      responses:
+        '200':
+          description: Credentials
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - E-Way Bill
+      summary: Create e-Way Bill credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /eway-bill-credentials/{id}:
+    get:
+      tags:
+      - E-Way Bill
+      summary: Get e-Way Bill credentials
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    put:
+      tags:
+      - E-Way Bill
+      summary: Update e-Way Bill credentials
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+    delete:
+      tags:
+      - E-Way Bill
+      summary: Delete e-Way Bill credentials
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+  /eway-bill-credentials/{id}/test:
+    post:
+      tags:
+      - E-Way Bill
+      summary: Test e-Way Bill credentials
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Test result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /eway-bill-config:
+    get:
+      tags:
+      - E-Way Bill
+      summary: Get e-Way Bill config
+      responses:
+        '200':
+          description: Config
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /eway-bills:
+    get:
+      tags:
+      - E-Way Bill
+      summary: List e-Way Bills
+      responses:
+        '200':
+          description: Bills
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      tags:
+      - E-Way Bill
+      summary: Generate an e-Way Bill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /eway-bills/{id}:
+    get:
+      tags:
+      - E-Way Bill
+      summary: Get an e-Way Bill
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Bill
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /eway-bills/{id}/vehicle:
+    post:
+      tags:
+      - E-Way Bill
+      summary: Update vehicle details
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /eway-bills/{id}/cancel:
+    post:
+      tags:
+      - E-Way Bill
+      summary: Cancel an e-Way Bill
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /eway-bills/{id}/extend:
+    post:
+      tags:
+      - E-Way Bill
+      summary: Extend an e-Way Bill
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Extended
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /eway-bills/{id}/sync:
+    post:
+      tags:
+      - E-Way Bill
+      summary: Sync an e-Way Bill
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Synced
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /eway-bills/dispatch/{dispatchId}:
+    get:
+      tags:
+      - E-Way Bill
+      summary: Get e-Way Bill for a dispatch
+      parameters:
+      - name: dispatchId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Bill
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: auth_token
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+    Token:
+      name: token
+      in: path
+      required: true
+      schema:
+        type: string
+    DocType:
+      name: docType
+      in: path
+      required: true
+      schema:
+        type: string
+    DocId:
+      name: docId
+      in: path
+      required: true
+      schema:
+        type: string
+    SkuMasterType:
+      name: type
+      in: path
+      required: true
+      schema:
+        type: string
+        enum:
+        - category
+        - gender
+        - color
+        - size
+    Search:
+      name: search
+      in: query
+      schema:
+        type: string
+    StatusFilter:
+      name: status
+      in: query
+      schema:
+        type: string
+    ProductIdQuery:
+      name: productId
+      in: query
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PayloadTooLarge:
+      description: Payload too large
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnsupportedMediaType:
+      description: Unsupported media type
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnprocessableEntity:
+      description: Unprocessable entity
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: Too many requests
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ReportOk:
+      description: Report data (snake_case keys)
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: true
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+    Role:
+      type: string
+      enum:
+      - client
+      - sales_rep
+      - operations
+      - checker
+      - treasury
+      - reporting_manager
+      - factor_admin
+      - super_admin
+    SignupRequest:
+      type: object
+      required:
+      - email
+      - password
+      - companyName
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+        companyName:
+          type: string
+          maxLength: 200
+        contactName:
+          type: string
+        phone:
+          type: string
+    LoginRequest:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        companyName:
+          type: string
+        contactName:
+          type: string
+        phone:
+          type: string
+        photoUrl:
+          type: string
+        address:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        reportingManagerId:
+          type:
+          - string
+          - 'null'
+        lastSeenAt:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    UserSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        contactName:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+    SkuMaster:
+      type: object
+      properties:
+        id:
+          type: string
+        masterType:
+          type: string
+          enum:
+          - category
+          - gender
+          - color
+          - size
+        code:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+    SkuMasterInput:
+      type: object
+      required:
+      - code
+      - name
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+        clientId:
+          type: string
+        parentId:
+          type:
+          - string
+          - 'null'
+        skuLevel:
+          type:
+          - string
+          - 'null'
+          enum:
+          - parent
+          - color
+          - variant
+          - null
+        sku:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        subcategory:
+          type: string
+        gender:
+          type: string
+        brand:
+          type: string
+        model:
+          type: string
+        size:
+          type: string
+        color:
+          type: string
+        unitOfMeasure:
+          type: string
+        hsnCode:
+          type: string
+        gstRate:
+          type: number
+        skuUnitPrice:
+          type: number
+        mrp:
+          type: number
+        unitPrice:
+          type: number
+        unitCost:
+          type: number
+        reorderLevel:
+          type: number
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    ProductInput:
+      type: object
+      required:
+      - sku
+      - name
+      - unitPrice
+      - unitCost
+      properties:
+        sku:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        subcategory:
+          type: string
+        gender:
+          type: string
+        brand:
+          type: string
+        size:
+          type: string
+        color:
+          type: string
+        unitOfMeasure:
+          type: string
+        hsnCode:
+          type: string
+        gstRate:
+          type: number
+        unitPrice:
+          type: number
+        unitCost:
+          type: number
+        mrp:
+          type: number
+        reorderLevel:
+          type: number
+        leadTimeDays:
+          type: number
+        safetyStockDays:
+          type: number
+        supplierId:
+          type: string
+        minimumOrderQuantity:
+          type: number
+        orderMultiple:
+          type: number
+        imageUrl:
+          type: string
+        status:
+          type: string
+    Debtor:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        debtorCode:
+          type: string
+        industry:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        country:
+          type: string
+        postalCode:
+          type: string
+        phone:
+          type: string
+        website:
+          type: string
+        contactName:
+          type: string
+        contactEmail:
+          type: string
+        contactDesignation:
+          type: string
+        contactPhone:
+          type: string
+        customerType:
+          type: string
+        paymentTermsDays:
+          type: number
+        paymentTermsType:
+          type: string
+        creditLimit:
+          type: number
+        enforceCreditLimit:
+          type: boolean
+        gstin:
+          type: string
+        panCardNo:
+          type: string
+        notes:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    DebtorInput:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+        industry:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        country:
+          type: string
+        postalCode:
+          type: string
+        phone:
+          type: string
+        contactName:
+          type: string
+        contactEmail:
+          type: string
+        contactPhone:
+          type: string
+        customerType:
+          type: string
+          enum:
+          - Dealer
+          - Distributor
+          - Retailer
+          - Defence
+          - Others
+        paymentTermsDays:
+          type: number
+        paymentTermsType:
+          type: string
+          enum:
+          - credit
+          - advance_full
+          - advance_partial
+          - on_delivery
+        creditLimit:
+          type: number
+        gstin:
+          type: string
+        panCardNo:
+          type: string
+        notes:
+          type: string
+    Supplier:
+      type: object
+      properties:
+        id:
+          type: string
+        companyName:
+          type: string
+        contactName:
+          type: string
+        contactEmail:
+          type: string
+        contactPhone:
+          type: string
+        gstin:
+          type: string
+        panCardNo:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        country:
+          type: string
+        paymentTermsDays:
+          type: number
+        creditLimit:
+          type: number
+        status:
+          type: string
+        notes:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    SupplierInput:
+      type: object
+      required:
+      - companyName
+      properties:
+        companyName:
+          type: string
+        contactName:
+          type: string
+        contactEmail:
+          type: string
+        contactPhone:
+          type: string
+        gstin:
+          type: string
+        panCardNo:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        country:
+          type: string
+        paymentTermsDays:
+          type: number
+        creditLimit:
+          type: number
+        status:
+          type: string
+        notes:
+          type: string
+    StockLocation:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        locationType:
+          type: string
+        status:
+          type: string
+    StockLocationInput:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+        locationType:
+          type: string
+        status:
+          type: string
+    StockMovement:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        itemName:
+          type: string
+        sku:
+          type: string
+        unit:
+          type: string
+        direction:
+          type: string
+          enum:
+          - in
+          - out
+        quantity:
+          type: number
+        unitCost:
+          type: number
+        reason:
+          type: string
+        notes:
+          type: string
+        status:
+          type: string
+          enum:
+          - draft
+          - confirmed
+        warehouse:
+          type: string
+        sourceLocationId:
+          type: string
+        destinationLocationId:
+          type: string
+        movementDate:
+          type: string
+        createdByName:
+          type: string
+        createdAt:
+          type: string
+    StockMovementInput:
+      type: object
+      required:
+      - direction
+      - quantity
+      properties:
+        productId:
+          type: string
+        itemName:
+          type: string
+        sku:
+          type: string
+        unit:
+          type: string
+        direction:
+          type: string
+          enum:
+          - in
+          - out
+        quantity:
+          type: number
+        unitCost:
+          type: number
+        reason:
+          type: string
+        notes:
+          type: string
+        warehouse:
+          type: string
+        sourceLocationId:
+          type: string
+        destinationLocationId:
+          type: string
+        movementDate:
+          type: string
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+        invoiceNumber:
+          type: string
+        debtorId:
+          type: string
+        goodsSalesOrderId:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        subtotal:
+          type: number
+        taxAmount:
+          type: number
+        grandTotal:
+          type: number
+        amount:
+          type: number
+        amountReceived:
+          type: number
+        status:
+          type: string
+        issueDate:
+          type: string
+        dueDate:
+          type: string
+        irn:
+          type: string
+        ewbNumber:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    InvoiceInput:
+      type: object
+      required:
+      - debtorId
+      - goodsSalesOrderId
+      - lines
+      properties:
+        debtorId:
+          type: string
+        goodsSalesOrderId:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        freight:
+          type: number
+        issueDate:
+          type: string
+        dueDate:
+          type: string
+        notes:
+          type: string
+    PurchaseInvoice:
+      type: object
+      properties:
+        id:
+          type: string
+        vendorId:
+          type: string
+        supplierName:
+          type: string
+        invoiceNumber:
+          type: string
+        goodsPurchaseOrderId:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        amount:
+          type: number
+        amountPaid:
+          type: number
+        balanceDue:
+          type: number
+        status:
+          type: string
+        issueDate:
+          type: string
+        dueDate:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    PurchaseInvoiceInput:
+      type: object
+      required:
+      - vendorId
+      - invoiceNumber
+      - goodsPurchaseOrderId
+      - lines
+      properties:
+        vendorId:
+          type: string
+        invoiceNumber:
+          type: string
+        goodsPurchaseOrderId:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        issueDate:
+          type: string
+        dueDate:
+          type: string
+        notes:
+          type: string
+    PurchaseOrder:
+      type: object
+      properties:
+        id:
+          type: string
+        side:
+          type: string
+          enum:
+          - sales
+          - purchase
+        poNumber:
+          type: string
+        proformaNumber:
+          type: string
+        status:
+          type: string
+        proformaStatus:
+          type: string
+        debtorId:
+          type: string
+        vendorId:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        advancePct:
+          type: number
+        amount:
+          type: number
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    PurchaseOrderInput:
+      type: object
+      required:
+      - side
+      - lines
+      properties:
+        side:
+          type: string
+          enum:
+          - sales
+          - purchase
+        debtorId:
+          type: string
+        vendorId:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        advancePct:
+          type: number
+        paymentTerms:
+          type: string
+        expectedDate:
+          type: string
+    GoodsPurchaseOrder:
+      type: object
+      properties:
+        id:
+          type: string
+        poNumber:
+          type: string
+        supplierId:
+          type: string
+        supplierName:
+          type: string
+        buyerName:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        status:
+          type: string
+        supplierApprovalStatus:
+          type: string
+        grandTotal:
+          type: number
+        expectedDeliveryDate:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    GoodsPurchaseOrderInput:
+      type: object
+      required:
+      - lines
+      properties:
+        supplierId:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        expectedDeliveryDate:
+          type: string
+        warehouse:
+          type: string
+        notes:
+          type: string
+    GoodsReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+        receiptNumber:
+          type: string
+        goodsPurchaseOrderId:
+          type: string
+        poNumber:
+          type: string
+        supplierId:
+          type: string
+        warehouse:
+          type: string
+        receivedDate:
+          type: string
+        status:
+          type: string
+        stockCredited:
+          type: boolean
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        createdAt:
+          type: string
+    GoodsReceiptInput:
+      type: object
+      required:
+      - goodsPurchaseOrderId
+      - lines
+      properties:
+        goodsPurchaseOrderId:
+          type: string
+        warehouse:
+          type: string
+        receivedDate:
+          type: string
+        challanNumber:
+          type: string
+        receivingLocationId:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        notes:
+          type: string
+    GoodsSalesOrder:
+      type: object
+      properties:
+        id:
+          type: string
+        soNumber:
+          type: string
+        customerId:
+          type: string
+        customerName:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        status:
+          type: string
+        warehouseStatus:
+          type: string
+        stockStatus:
+          type: string
+        paymentTermsType:
+          type: string
+        advancePct:
+          type: number
+        grandTotal:
+          type: number
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    GoodsSalesOrderInput:
+      type: object
+      required:
+      - customerId
+      - lines
+      properties:
+        customerId:
+          type: string
+        contactPerson:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        paymentTermId:
+          type: string
+        freight:
+          type: number
+    GoodsDispatch:
+      type: object
+      properties:
+        id:
+          type: string
+        dispatchNumber:
+          type: string
+        goodsSalesOrderId:
+          type: string
+        soNumber:
+          type: string
+        customerId:
+          type: string
+        customerName:
+          type: string
+        deliveryAddress:
+          type: string
+        warehouse:
+          type: string
+        dispatchDate:
+          type: string
+        status:
+          type: string
+        shippingStatus:
+          type: string
+        stockDebited:
+          type: boolean
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        createdAt:
+          type: string
+    GoodsDispatchInput:
+      type: object
+      required:
+      - goodsSalesOrderId
+      - lines
+      properties:
+        goodsSalesOrderId:
+          type: string
+        deliveryAddress:
+          type: string
+        warehouse:
+          type: string
+        dispatchDate:
+          type: string
+        transporterName:
+          type: string
+        trackingNumber:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        notes:
+          type: string
+    PaymentReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+        salesOrderId:
+          type: string
+        invoiceId:
+          type: string
+        amount:
+          type: number
+        utr:
+          type: string
+        paymentMode:
+          type: string
+        proofUrl:
+          type: string
+        status:
+          type: string
+          enum:
+          - submitted
+          - verified
+          - rejected
+        receiptDate:
+          type: string
+    PaymentReceiptInput:
+      type: object
+      required:
+      - amount
+      properties:
+        salesOrderId:
+          type: string
+        proformaId:
+          type: string
+        invoiceId:
+          type: string
+        amount:
+          type: number
+        utr:
+          type: string
+        paymentMode:
+          type: string
+        receiptDate:
+          type: string
+        collectionAccount:
+          type: string
+    Advance:
+      type: object
+      properties:
+        id:
+          type: string
+        side:
+          type: string
+          enum:
+          - sales
+          - purchase
+        amount:
+          type: number
+        purchaseOrderId:
+          type: string
+        invoiceId:
+          type: string
+        purchaseInvoiceId:
+          type: string
+        status:
+          type: string
+        advanceDate:
+          type: string
+        notes:
+          type: string
+    AdvanceInput:
+      type: object
+      required:
+      - side
+      - amount
+      properties:
+        side:
+          type: string
+          enum:
+          - sales
+          - purchase
+        amount:
+          type: number
+        purchaseOrderId:
+          type: string
+        invoiceId:
+          type: string
+        purchaseInvoiceId:
+          type: string
+        advanceDate:
+          type: string
+        paymentRef:
+          type: string
+        notes:
+          type: string
+    CreditDebitNote:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - credit
+          - debit
+        noteNumber:
+          type: string
+        noteDate:
+          type: string
+        amount:
+          type: number
+        reason:
+          type: string
+        status:
+          type: string
+        counterparty:
+          type: string
+        createdAt:
+          type: string
+    CreditDebitNoteInput:
+      type: object
+      required:
+      - kind
+      - amount
+      properties:
+        kind:
+          type: string
+          enum:
+          - credit
+          - debit
+        amount:
+          type: number
+        reason:
+          type: string
+        purchaseInvoiceId:
+          type: string
+        invoiceId:
+          type: string
+        supplierId:
+          type: string
+        noteDate:
+          type: string
+    PurchaseReturn:
+      type: object
+      properties:
+        id:
+          type: string
+        returnNumber:
+          type: string
+        purchaseInvoiceId:
+          type: string
+        supplierId:
+          type: string
+        supplierName:
+          type: string
+        returnDate:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        subtotal:
+          type: number
+        gstTotal:
+          type: number
+        totalAmount:
+          type: number
+        createdAt:
+          type: string
+    PurchaseReturnInput:
+      type: object
+      required:
+      - purchaseInvoiceId
+      - reason
+      - lines
+      properties:
+        purchaseInvoiceId:
+          type: string
+        reason:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        returnDate:
+          type: string
+        warehouse:
+          type: string
+        notes:
+          type: string
+    Expense:
+      type: object
+      properties:
+        id:
+          type: string
+        category:
+          type: string
+        amount:
+          type: number
+        expenseDate:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+    ExpenseInput:
+      type: object
+      required:
+      - amount
+      properties:
+        category:
+          type: string
+        amount:
+          type: number
+        expenseDate:
+          type: string
+        description:
+          type: string
+    ChartOfAccount:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - asset
+          - liability
+          - equity
+          - expense
+          - other_expense
+          - other_income
+        subtype:
+          type: string
+        isSystem:
+          type: boolean
+    ChartOfAccountInput:
+      type: object
+      required:
+      - name
+      - type
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - asset
+          - liability
+          - equity
+          - expense
+          - other_expense
+          - other_income
+        subtype:
+          type: string
+    Journal:
+      type: object
+      properties:
+        id:
+          type: string
+        journalDate:
+          type: string
+        status:
+          type: string
+        source:
+          type: string
+        notes:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    JournalInput:
+      type: object
+      required:
+      - journalDate
+      - lines
+      properties:
+        journalDate:
+          type: string
+        source:
+          type: string
+        notes:
+          type: string
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    CashAccount:
+      type: object
+      properties:
+        id:
+          type: string
+        accountName:
+          type: string
+        accountType:
+          type: string
+        currentBalance:
+          type: number
+        restrictedBalance:
+          type: number
+        status:
+          type: string

@@ -37,6 +37,7 @@ function bucketFor(label: string, type: string): (typeof SECTION_ORDER)[number] 
     case "My Workspace":
       return "MAIN";
     case "Sales":
+    case "CRM":
     case "Leads":
     case "Naughty List":
     case "Customers":
