@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   Wallet,
@@ -166,6 +166,7 @@ type FinanceSection =
   | "purchase-invoices"
   | "expenses"
   | "dispatches"
+  | "amazon-settlements"
   | "credit-debit-notes";
 
 const CashPanel = lazy(() =>
@@ -208,7 +209,8 @@ function SectionFallback() {
 const PENDING_PI_STATUSES = new Set(["draft", "pending", "verified", "overdue", "disputed"]);
 
 function FinanceWorkbenchPage() {
-  const { isAdmin, isOperations, isTreasury } = useAuth();
+  const { isAdmin, isSuperAdmin, isOperations, isTreasury } = useAuth();
+  const canMatch = isAdmin || isSuperAdmin || isTreasury;
   void isAdmin;
   void isOperations;
   void isTreasury;
@@ -376,6 +378,7 @@ function FinanceWorkbenchPage() {
       <div className="border-b border-border bg-background">
         <div className="mx-auto w-full max-w-[1440px] overflow-x-auto px-4 md:px-8">
           <nav className="flex min-w-max gap-1" aria-label="Finance sections">
+            {canMatch && <NavTab label="Amazon settlements" active={section === "amazon-settlements"} onClick={() => setSection("amazon-settlements")} />}
             <NavTab
               label="Workbench"
               active={section === "workbench"}
@@ -784,6 +787,7 @@ function FinanceWorkbenchPage() {
         </div>
       ) : (
         <Suspense fallback={<SectionFallback />}>
+          {section === "amazon-settlements" && canMatch && <AmazonOrderSettlementPanel />}
           {section === "cash" && <CashPanel />}
           {section === "treasury" && (
             <TreasuryPanel
@@ -835,6 +839,61 @@ function FinanceWorkbenchPage() {
 }
 
 /* ── Nav tab — same-page button; active = blue text + blue bottom border ── */
+function AmazonOrderSettlementPanel() {
+  const qc = useQueryClient();
+  const [orderId, setOrderId] = useState("");
+  const [reportId, setReportId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [reference, setReference] = useState("");
+  const [creditedOn, setCreditedOn] = useState("");
+  const [verified, setVerified] = useState(false);
+  const reports = useMutation({ mutationFn: api.amazonSettlements.reports });
+  const preview = useMutation({ mutationFn: () => api.amazonSettlements.previewOrder(orderId.trim(), reportId.trim()) });
+  const evidence = preview.data;
+  const match = useMutation({
+    mutationFn: () => {
+      if (!evidence) throw new Error("Review the report first");
+      return api.amazonSettlements.matchOrder(evidence.externalOrderId, { evidenceId: evidence.id,
+        amount, reference, creditedOn, bankCreditVerified: verified });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["goods-sos"] });
+      qc.invalidateQueries({ queryKey: ["wh_sales_orders"] });
+    },
+  });
+  const reset = () => { preview.reset(); match.reset(); setAmount(""); setReference(""); setCreditedOn(""); setVerified(false); };
+  const fmt = (p: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(p / 100);
+  const input = "block w-full rounded border px-3 py-2";
+  const button = "rounded bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50";
+  return <div className="mx-auto my-6 max-w-4xl space-y-4 rounded border bg-card p-6 text-sm">
+    <h2 className="text-lg font-semibold">Match a delivered Amazon order</h2>
+    <p>Review the Amazon V2 settlement report, then verify the deposit on your bank statement. This does not post an invoice or export to Tally.</p>
+    <fieldset disabled={preview.isPending || match.isPending} className="grid gap-3 sm:grid-cols-2">
+      <label>Amazon order ID<input className={input} value={orderId} onChange={(e) => { reset(); setOrderId(e.target.value); }} /></label>
+      <label>Amazon report ID<input className={input} list="amazon-payout-reports" value={reportId} onChange={(e) => { reset(); setReportId(e.target.value); }} /></label>
+      <datalist id="amazon-payout-reports">{reports.data?.map((r) => <option key={r.reportId} value={r.reportId}>{r.from?.slice(0, 10)} – {r.to?.slice(0, 10)}</option>)}</datalist>
+      <button className="text-primary underline" disabled={reports.isPending} onClick={() => reports.mutate()}>Load recent report IDs</button>
+      <button className={button} disabled={!orderId.trim() || !reportId.trim()} onClick={() => { reset(); preview.mutate(); }}>Preview payout</button>
+    </fieldset>
+    {reports.isSuccess && <p>{reports.data.length} eligible report(s) loaded. Select one in the report ID field.</p>}
+    {reports.isError && <p role="alert">{reports.error.message}</p>}{preview.isError && <p role="alert">{preview.error.message}</p>}
+    {evidence && <section className="grid gap-3 border-t pt-4">
+      <strong>{evidence.soNumber} · Settlement {evidence.settlementId} · Amazon deposit date {evidence.depositDate}</strong>
+      <p>Order gross: {fmt(evidence.grossPaise)} · Fees (signed): {fmt(evidence.feesPaise)} · Other order entries: {fmt(evidence.otherOrderAdjustmentsPaise)} · Order net: {fmt(evidence.netPaise)}</p>
+      <p>Whole bank payout to verify: <strong>{fmt(evidence.payoutPaise)}</strong>. Includes other orders and account-level adjustments ({fmt(evidence.accountAdjustmentsPaise)}).</p>
+      {match.isSuccess ? <p role="status">Closed · Settlement {match.data.settlementId} matched to bank reference {match.data.bankReference}.</p> :
+        <fieldset disabled={match.isPending} className="grid gap-3">
+          <label>Actual bank credit (INR)<input className={input} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setVerified(false); }} /></label>
+          <label>Bank UTR / transaction reference<input className={input} value={reference} onChange={(e) => { setReference(e.target.value); setVerified(false); }} /></label>
+          <label>Bank credit date<input className={input} type="date" value={creditedOn} onChange={(e) => { setCreditedOn(e.target.value); setVerified(false); }} /></label>
+          <label><input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} /> I checked the Amazon deposit against the bank statement and verified that this order is not disputed.</label>
+          <button className={button} disabled={!verified || !amount || !reference.trim() || !creditedOn} onClick={() => match.mutate()}>Confirm match &amp; close order</button>
+          {match.isError && <p role="alert">{match.error.message}</p>}
+        </fieldset>}
+    </section>}
+  </div>;
+}
+
 function NavTab({
   label,
   active = false,

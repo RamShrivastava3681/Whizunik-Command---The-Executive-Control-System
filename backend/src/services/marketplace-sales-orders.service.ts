@@ -29,6 +29,7 @@ import * as AmazonSkuMapping from "../models/marketplace-amazon-sku-mapping.js";
 import * as FlipkartOrder from "../models/marketplace-flipkart-order.js";
 import * as Myntra from "../models/marketplace-myntra.js";
 import * as Product from "../models/product.js";
+import { applyAmazonTerminalState } from "./marketplace-warehouse.service.js";
 
 export type MarketplaceChannel = "Amazon" | "Flipkart" | "Myntra";
 export type ChannelOrderState = "open" | "shipped" | "cancelled";
@@ -42,6 +43,7 @@ export interface ChannelOrderLine {
 }
 
 export interface ChannelOrder {
+  itemsSyncedAt?: string | null;
   channel: MarketplaceChannel;
   externalOrderId: string;
   orderDate: string | null;
@@ -69,6 +71,7 @@ const SO_PREFIX: Record<MarketplaceChannel, string> = { Amazon: "AMZ", Flipkart:
 // ── Lookup records: one per (channel, marketplace order id) ──────────────────
 
 interface SalesOrderRef {
+  itemsSyncedAt?: string | null;
   pk: string;
   sk: string;
   entityType: "MarketplaceSalesOrderRef";
@@ -77,6 +80,8 @@ interface SalesOrderRef {
   salesOrderId: string | null;
   state: ChannelOrderState;
   contentHash: string;
+  /** Snapshot for pending Amazon orders; absent on refs created before the mapping gate. */
+  skuLinks?: { sku: string; productId: string }[];
   createdAt: string;
   updatedAt: string;
 }
@@ -116,13 +121,19 @@ export interface ProductIndex {
   mapped: Map<string, string>;
 }
 
+function resolveProduct(channel: MarketplaceChannel, sku: string, products: ProductIndex) {
+  const key = sku.trim().toUpperCase();
+  const target = channel === "Amazon" ? products.mapped.get(key) ?? key : key;
+  return products.bySku.get(target.trim().toUpperCase());
+}
+
 export function buildSoLines(order: ChannelOrder, products: ProductIndex): GoodsSO.GoodsSalesOrderLine[] {
   const shipped = order.state === "shipped";
   return order.lines.map((l) => {
-    const whizunikSku = products.mapped.get(l.sku.toUpperCase()) ?? l.sku;
-    const p = products.bySku.get(whizunikSku.toUpperCase()) ?? null;
+    const p = resolveProduct(order.channel, l.sku, products);
     const qty = Math.max(0, Number(l.quantity) || 0);
     return {
+      marketplaceSku: l.sku,
       productId: p?.id ?? "",
       sku: p?.sku ?? l.sku,
       name: p?.name ?? l.name ?? l.sku,
@@ -147,17 +158,61 @@ export function buildSoLines(order: ChannelOrder, products: ProductIndex): Goods
   });
 }
 
+function warehouseHandoff(lines: GoodsSO.GoodsSalesOrderLine[]) {
+  const blocked = lines.some((line) => !line.productId);
+  return {
+    workflowStatus: blocked ? "sku_mapping_required" : "warehouse_pending",
+    currentOwnerRole: blocked ? "operations" : "warehouse",
+    nextRequiredAction: blocked ? "Link marketplace SKUs to catalogue products" : "Check stock for warehouse approval",
+  };
+}
+
 function soFields(order: ChannelOrder, products: ProductIndex) {
   const status = soStatusFor(order.state);
   const open = order.state === "open";
+  const lines = buildSoLines(order, products);
   return {
     status,
-    lines: buildSoLines(order, products),
+    lines,
     stockStatus: null as any,
     currentOwnerRole: open ? "warehouse" : null,
     nextRequiredAction: open ? "Pick, pack and dispatch" : null,
     workflowStatus: open ? "warehouse_pending" : order.state === "shipped" ? "closed" : "cancelled",
+    ...(open && order.channel === "Amazon" ? warehouseHandoff(lines) : {}),
   };
+}
+
+function skuLinks(lines: GoodsSO.GoodsSalesOrderLine[]) {
+  return lines.map((line) => ({ sku: GoodsSO.amazonSellerSku(line), productId: line.productId }));
+}
+
+/** Refresh just catalogue fields. Never reconstruct a multi-line order from its header. */
+async function refreshAmazonLinks(so: GoodsSO.GoodsSalesOrder, products: ProductIndex) {
+  if (so.status !== "warehouse_pending" || so.warehouseStatus === "approved" || so.stockStatus === "reserved") {
+    return { changed: false, links: [] };
+  }
+  const lines = so.lines.map((line) => {
+    const sku = GoodsSO.amazonSellerSku(line);
+    const product = resolveProduct("Amazon", sku, products);
+    if (line.productId === (product?.id ?? "")) return line;
+    return {
+      ...line, marketplaceSku: sku, productId: product?.id ?? "", sku: product?.sku ?? sku,
+      name: product?.name ?? sku, unit: product?.unit ?? "piece", hsnCode: product?.hsnCode ?? null,
+      mrp: product?.mrp ?? null, color: product?.color ?? null, size: product?.size ?? null,
+      productCode: product?.model ?? product?.sku ?? sku,
+      notes: product ? `Amazon SKU ${sku}` : `Amazon SKU ${sku} (not mapped to a WhizUnik product)`,
+    };
+  });
+  const handoff = warehouseHandoff(lines);
+  const changed = lines.some((line, i) => line !== so.lines[i]) ||
+    so.workflowStatus !== handoff.workflowStatus || so.nextRequiredAction !== handoff.nextRequiredAction;
+  if (changed) {
+    // If the order was worked on after our read, do not replace its lines or advance the ref.
+    await db.updateItemIf(so.pk, so.sk, { lines, ...handoff, updatedAt: db.nowISO() },
+      "#status = :pending AND updatedAt = :seen", { ":pending": "warehouse_pending", ":seen": so.updatedAt },
+      false, { "#status": "status" });
+  }
+  return { changed, links: skuLinks(lines) };
 }
 
 // ── Core: sync one channel's orders into Sales Orders ────────────────────────
@@ -252,8 +307,10 @@ export async function syncChannelOrders(
             workflowStatus: fields.workflowStatus,
           });
         }
-        await db.updateItem(refPk(channel), id, { salesOrderId: so.id, state: order.state, contentHash: hash, updatedAt: now() });
-        refs.set(id, { ...(ref as SalesOrderRef), externalOrderId: id, salesOrderId: so.id, state: order.state, contentHash: hash } as SalesOrderRef);
+        const links = channel === "Amazon" && order.state === "open" ? { skuLinks: skuLinks(so.lines) } : {};
+        if (order.itemsSyncedAt) Object.assign(links, { itemsSyncedAt: order.itemsSyncedAt });
+        await db.updateItem(refPk(channel), id, { salesOrderId: so.id, state: order.state, contentHash: hash, updatedAt: now(), ...links });
+        refs.set(id, { ...(ref as SalesOrderRef), externalOrderId: id, salesOrderId: so.id, state: order.state, contentHash: hash, ...links } as SalesOrderRef);
         result.created += 1;
         continue;
       }
@@ -262,6 +319,20 @@ export async function syncChannelOrders(
       const stateChanged = ref.state !== order.state;
       const linesChanged = usableLines.length > 0 && ref.contentHash !== hash;
       if (!stateChanged && !linesChanged) {
+        if (order.itemsSyncedAt && usableLines.length && ref.itemsSyncedAt !== order.itemsSyncedAt) {
+          await db.updateItem(refPk(channel), id, { itemsSyncedAt: order.itemsSyncedAt });
+        }
+        // A catalogue mapping can change while the marketplace order itself does not.
+        if (channel === "Amazon" && order.state === "open" && (!ref.skuLinks || ref.skuLinks.some(
+          (link) => (resolveProduct(channel, link.sku, index)?.id ?? "") !== link.productId,
+        ))) {
+          const so = await GoodsSO.get(ref.salesOrderId);
+          if (!so || so.clientId !== clientId) { result.skipped += 1; continue; }
+          const { changed, links } = await refreshAmazonLinks(so, index);
+          await db.updateItem(refPk(channel), id, { skuLinks: links, updatedAt: now() });
+          ref.skuLinks = links;
+          if (changed) { result.updated += 1; continue; }
+        }
         result.unchanged += 1;
         continue;
       }
@@ -286,13 +357,25 @@ export async function syncChannelOrders(
       const untouched = ["draft", "warehouse_pending"].includes(so.status);
       if (linesChanged && (untouched || stateChanged)) {
         patch.lines = fields.lines;
+        if (channel === "Amazon" && order.state === "open") Object.assign(patch, warehouseHandoff(fields.lines));
       } else if (stateChanged && order.state === "shipped") {
         patch.lines = so.lines.map((l) => ({ ...l, dispatchedQty: l.orderedQty }));
       }
-      if (Object.keys(patch).length) await GoodsSO.update(ref.salesOrderId, patch);
+      if (channel === "Amazon" && stateChanged && order.state !== "open") {
+        await applyAmazonTerminalState(so.id, order.state, clientId, linesChanged ? fields.lines : undefined);
+      } else if (channel === "Amazon" && Object.keys(patch).length) {
+        if (so.marketplaceHold) throw new Error("A held or released order cannot be reopened by a sync");
+        const lines = patch.lines ? GoodsSO.computeLineTotals(patch.lines) : so.lines;
+        const saved = await db.transactReplacements([{ item: { ...so, ...patch, lines,
+          ...GoodsSO.computeTotals(lines, so.freight), manualStatus: patch.status ?? so.manualStatus, updatedAt: now() },
+          expected: { status: so.status, updatedAt: so.updatedAt } }]);
+        if (!saved) throw new Error("Order changed during sync; retry");
+      } else if (Object.keys(patch).length) await GoodsSO.update(ref.salesOrderId, patch);
       await db.updateItem(refPk(channel), id, {
         state: order.state,
         contentHash: usableLines.length ? hash : ref.contentHash,
+        ...(order.itemsSyncedAt && usableLines.length ? { itemsSyncedAt: order.itemsSyncedAt } : {}),
+        ...(channel === "Amazon" && order.state === "open" ? { skuLinks: skuLinks(patch.lines ?? so.lines) } : {}),
         updatedAt: now(),
       });
       result.updated += 1;
@@ -306,13 +389,13 @@ export async function syncChannelOrders(
 
 export async function loadProductIndex(clientId: string): Promise<ProductIndex> {
   const [products, mappings] = await Promise.all([
-    Product.list().catch(() => [] as Product.Product[]),
-    AmazonSkuMapping.list(clientId).catch(() => [] as AmazonSkuMapping.MarketplaceAmazonSkuMapping[]),
+    Product.list(),
+    AmazonSkuMapping.list(clientId),
   ]);
   const bySku: ProductIndex["bySku"] = new Map();
   for (const p of products as any[]) {
     if (!p?.sku) continue;
-    bySku.set(String(p.sku).toUpperCase(), {
+    bySku.set(String(p.sku).trim().toUpperCase(), {
       id: p.id,
       sku: p.sku ?? null,
       name: p.name,
@@ -326,9 +409,10 @@ export async function loadProductIndex(clientId: string): Promise<ProductIndex> 
   }
   const mapped = new Map<string, string>();
   for (const m of mappings as any[]) {
-    if (!m?.channelSku || !m?.whizunikSku) continue;
-    if (m.status && !["Mapped", "Active"].includes(m.status)) continue;
-    mapped.set(String(m.channelSku).toUpperCase(), String(m.whizunikSku));
+    if (!m?.channelSku) continue;
+    const key = String(m.channelSku).trim().toUpperCase();
+    // Newest record wins. A pending/error link must not fall through to an accidental direct match.
+    if (!mapped.has(key)) mapped.set(key, ["Mapped", "Active"].includes(m.status) ? String(m.whizunikSku ?? "") : "");
   }
   return { bySku, mapped };
 }
@@ -355,6 +439,7 @@ export async function amazonChannelOrders(clientId: string): Promise<ChannelOrde
     if (!o?.amazonOrderId || o.isDemoData) continue;
     out.push({
       channel: "Amazon",
+      itemsSyncedAt: o.itemsSyncedAt ?? null,
       externalOrderId: o.amazonOrderId,
       orderDate: o.orderDate ?? null,
       state: amazonState(o.amazonOrderStatus),
@@ -380,7 +465,7 @@ export async function amazonChannelOrders(clientId: string): Promise<ChannelOrde
 
 /** All item lines of one Amazon order (current OrderItemId-keyed records win over older copies). */
 export async function amazonOrderLines(amazonOrderId: string): Promise<ChannelOrderLine[]> {
-  const { items } = await db.queryByPk(`MARKETPLACE_AMAZON_ORDER_ITEM#${amazonOrderId}`, { limit: 200 });
+  const items = await db.queryAllByPk(`MARKETPLACE_AMAZON_ORDER_ITEM#${amazonOrderId}`, { consistentRead: true });
   const keyed = (items as any[]).filter((i) => i.orderItemId);
   const rows = keyed.length ? keyed : (items as any[]);
   const bySku = new Map<string, ChannelOrderLine>();
@@ -478,9 +563,10 @@ async function withAmazonLines(orders: ChannelOrder[]): Promise<ChannelOrder[]> 
   for (const o of orders) {
     const ref = refs.get(o.externalOrderId);
     const needsLines =
-      (!ref || !ref.salesOrderId) ? o.state !== "cancelled" : ref.state !== o.state;
+      (!ref || !ref.salesOrderId) ? o.state !== "cancelled" : ref.state !== o.state ||
+        (o.state === "open" && !!o.itemsSyncedAt && o.itemsSyncedAt !== ref.itemsSyncedAt);
     if (needsLines) {
-      const lines = await amazonOrderLines(o.externalOrderId).catch(() => [] as ChannelOrderLine[]);
+      const lines = await amazonOrderLines(o.externalOrderId);
       out.push(lines.length ? { ...o, lines } : o);
     } else {
       out.push(ref ? { ...o, lines: [] } : o);

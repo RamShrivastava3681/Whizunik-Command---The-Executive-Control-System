@@ -85,6 +85,7 @@ import {
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-context";
 
 export const Route = createFileRoute("/app/amazon-sku-mappings")({
   component: AmazonSkuMappingsPage,
@@ -142,14 +143,12 @@ interface SkuMappingRow {
 }
 
 export function AmazonSkuMappingsPage() {
-  const clientId = (useQueryClient().getQueryData(["auth", "user"]) as any)?.[0] as string | undefined;
+  const { user } = useAuth();
+  const clientId = user?.id;
   const qc = useQueryClient();
-  const { data: mappings, isLoading } = useQuery({
+  const { data: mappings, isLoading, error } = useQuery({
     queryKey: ["amazon-sku-mappings-list", clientId],
-    queryFn: async () => {
-      if (!clientId) return [];
-      return api.get<any[]>(`/amazon/sku-mappings`);
-    },
+    queryFn: () => api.amazonSkuMappings.list(),
     enabled: !!clientId,
   });
 
@@ -171,7 +170,7 @@ export function AmazonSkuMappingsPage() {
     status: "Pending",
     safetyStock: 0,
   });
-  const [editMappingId, setEditMappingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const columns = useMemo<SkuMappingRow[]>(() => {
     if (!mappings) return [];
@@ -196,7 +195,6 @@ export function AmazonSkuMappingsPage() {
             aria-label="Edit mapping"
             onClick={() => {
               setFormMode("edit");
-              setEditMappingId(m.id);
               setFormValues({
                 channelSku: m.channelSku,
                 listingId: m.listingId,
@@ -218,121 +216,34 @@ export function AmazonSkuMappingsPage() {
           >
             <Eye className="w-3.5 h-3.5" />
           </Button>
-          <Button
-            variant="destructive"
-            size="icon"
-            aria-label="Delete mapping"
-            onClick={() => {
-              // Delete mapping
-              setShowMapModal(false);
-              toast.success("Mapping deleted");
-            }}
-          >
-            <XCircle className="w-3.5 h-3.5" />
-          </Button>
         </div>
       ),
     }));
   }, [mappings]);
 
-  const handleCreateMapping = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formValues.channelSku) {
-      toast.error("Amazon SKU is required");
+  const saveMapping = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const channelSku = formValues.channelSku.trim();
+    const whizunikSku = formValues.whizunikSku.trim();
+    if (!channelSku || !whizunikSku) {
+      toast.error("Enter both the Amazon SKU and the WhizUnik master SKU.");
       return;
     }
-    if (!formValues.whizunikSku) {
-      toast.error("WhizUnik SKU is required");
-      return;
+    setSaving(true);
+    try {
+      // The server upserts by seller SKU in the authenticated Amazon account.
+      await api.amazonSkuMappings.create({ ...formValues, channelSku, whizunikSku });
+      await qc.invalidateQueries({ queryKey: ["amazon-sku-mappings-list"] });
+      setShowMapModal(false);
+      toast.success("Mapping saved. Open orders are checked on the next sync.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save the mapping.");
+    } finally {
+      setSaving(false);
     }
-
-    await api.post("/amazon/sku-mappings", {
-      clientId: clientId || "",
-      channelSku: formValues.channelSku,
-      listingId: formValues.listingId,
-      whizunikSku: formValues.whizunikSku,
-      colour: formValues.colour,
-      size: formValues.size,
-      productName: formValues.productName,
-      variant: formValues.variant,
-      warehouse: formValues.warehouse,
-      mrp: formValues.mrp,
-      sellingPrice: formValues.sellingPrice,
-      hsn: formValues.hsn,
-      gstRate: formValues.gstRate,
-      status: formValues.status,
-      safetyStock: formValues.safetyStock,
-    });
-
-    setShowMapModal(false);
-    setFormMode("create");
-    setFormValues({
-      channelSku: "",
-      listingId: "",
-      whizunikSku: "",
-      colour: null,
-      size: null,
-      productName: "",
-      variant: "",
-      warehouse: "WH-AMAZON-FBA",
-      mrp: 0,
-      sellingPrice: 0,
-      hsn: "",
-      gstRate: 5,
-      status: "Pending",
-      safetyStock: 0,
-    });
-    toast.success("SKU mapping created successfully");
-    qc.invalidateQueries({ queryKey: ["amazon-sku-mappings-list"] });
   };
 
-  const handleUpdateMapping = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editMappingId || !formValues.channelSku) {
-      return;
-    }
-
-    await api.put(`/amazon/sku-mappings/${editMappingId}`, {
-      clientId: clientId || "",
-      channelSku: formValues.channelSku,
-      listingId: formValues.listingId,
-      whizunikSku: formValues.whizunikSku,
-      colour: formValues.colour,
-      size: formValues.size,
-      productName: formValues.productName,
-      variant: formValues.variant,
-      warehouse: formValues.warehouse,
-      mrp: formValues.mrp,
-      sellingPrice: formValues.sellingPrice,
-      hsn: formValues.hsn,
-      gstRate: formValues.gstRate,
-      status: formValues.status,
-      safetyStock: formValues.safetyStock,
-    });
-
-    setShowMapModal(false);
-    setFormMode("create");
-    setEditMappingId(null);
-    setFormValues({
-      channelSku: "",
-      listingId: "",
-      whizunikSku: "",
-      colour: null,
-      size: null,
-      productName: "",
-      variant: "",
-      warehouse: "WH-AMAZON-FBA",
-      mrp: 0,
-      sellingPrice: 0,
-      hsn: "",
-      gstRate: 5,
-      status: "Pending",
-      safetyStock: 0,
-    });
-    toast.success("SKU mapping updated successfully");
-    qc.invalidateQueries({ queryKey: ["amazon-sku-mappings-list"] });
-  };
-
+  if (error) return <p role="alert" className="p-6">Could not load Amazon SKU mappings: {error.message}</p>;
   if (isLoading) {
     return (
       <div className="min-h-screen p-8">
@@ -350,7 +261,7 @@ export function AmazonSkuMappingsPage() {
             Amazon SKU Mappings
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Manage Amazon SKU to WhizUnik Master SKU mappings
+            Link each Amazon SKU to an existing WhizUnik master SKU. Only Mapped or Active links release an order for warehouse review.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -359,7 +270,6 @@ export function AmazonSkuMappingsPage() {
             size="sm"
             onClick={() => {
               setFormMode("create");
-              setEditMappingId(null);
               setFormValues({
                 channelSku: "",
                 listingId: "",
@@ -458,7 +368,7 @@ export function AmazonSkuMappingsPage() {
                 </DialogDescription>
               </DialogHeader>
 
-              <form onSubmit={formMode === "create" ? handleCreateMapping : handleUpdateMapping} className="mt-4 space-y-4">
+              <form onSubmit={saveMapping} className="mt-4 space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <FormLabel htmlFor="channel-sku">Amazon SKU / ASIN</FormLabel>
                   <Input
@@ -490,7 +400,6 @@ export function AmazonSkuMappingsPage() {
                     onChange={(e) =>
                       setFormValues({ ...formValues, whizunikSku: e.target.value })
                     }
-                    disabled={formMode === "create"}
                   />
                   <FormLabel htmlFor="product-name">Product Name</FormLabel>
                   <Input
@@ -562,6 +471,7 @@ export function AmazonSkuMappingsPage() {
                 <div>
                   <FormLabel htmlFor="status">Status</FormLabel>
                   <Select
+                    value={formValues.status}
                     onValueChange={(value) =>
                       setFormValues({ ...formValues, status: value as any })
                     }
@@ -601,6 +511,7 @@ export function AmazonSkuMappingsPage() {
                   </Button>
                   <Button
                     type="submit"
+                    disabled={saving}
                     variant="default"
                     size="sm"
                   >

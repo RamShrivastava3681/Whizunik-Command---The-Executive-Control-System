@@ -4,6 +4,7 @@ import {
   GetCommand,
   BatchGetCommand,
   PutCommand,
+  TransactWriteCommand,
   UpdateCommand,
   DeleteCommand,
   QueryCommand,
@@ -427,10 +428,11 @@ async function readAllByEntityType(
 
 // ---- Generic CRUD ----
 
-export async function getItem(pk: string, sk?: string) {
+export async function getItem(pk: string, sk?: string, consistentRead = false) {
   const params: GetCommandInput = withReadDiagnostics({
     TableName: TABLE,
     Key: { pk, sk: sk || pk },
+    ...(consistentRead ? { ConsistentRead: true } : {}),
   });
   const result = await instrumentRead(
     { operation: "GetItem", tenantId: pk.startsWith("CLIENT#") ? pk.slice(7) : null },
@@ -439,6 +441,44 @@ export async function getItem(pk: string, sk?: string) {
   );
   const item = (result as any).Item ?? null;
   return visibleInCurrentMode(item) ? item : null;
+}
+
+/** Replace complete records atomically. Null expectation = insert only. Callers must
+ * supply the version/status they read for every replacement of an existing record. */
+export async function transactReplacements(writes: {
+  item: Record<string, any>;
+  expected: Record<string, string> | null;
+}[], checks: { pk: string; sk: string; expected: Record<string, string> }[] = []): Promise<boolean> {
+  function matchExpected(expected: Record<string, string>) {
+    const entries = Object.entries(expected);
+    if (!entries.length) throw new Error("A replacement requires a version condition");
+    const names = Object.fromEntries(entries.map(([key], i) => [`#k${i}`, key]));
+    const values = Object.fromEntries(entries.map(([, value], i) => [`:v${i}`, value]));
+    const scope = isDemoMode() ? "#demo = :flag" : "(attribute_not_exists(#demo) OR #demo = :flag)";
+    return {
+      ConditionExpression: [scope, ...entries.map((_, i) => `#k${i} = :v${i}`)].join(" AND "),
+      ExpressionAttributeNames: { ...names, "#demo": "isDemoData" },
+      ExpressionAttributeValues: { ...values, ":flag": isDemoMode() },
+    };
+  }
+  const replacements = writes.map(({ item, expected }) => {
+    const Item = withEntityIndexKeys(tagForCurrentMode(item));
+    const condition = expected ? matchExpected(expected) : { ConditionExpression: "attribute_not_exists(pk)" };
+    return { Put: { TableName: TABLE, Item, ...condition } };
+  });
+  const conditions = checks.map(({ pk, sk, expected }) => ({
+    ConditionCheck: { TableName: TABLE, Key: { pk, sk }, ...matchExpected(expected) },
+  }));
+  const TransactItems = [...replacements, ...conditions];
+  try {
+    await docClient.send(new TransactWriteCommand({ TransactItems }));
+    return true;
+  } catch (err: any) {
+    if (err?.name === "TransactionCanceledException" && err.CancellationReasons?.some(
+      (reason: any) => ["ConditionalCheckFailed", "TransactionConflict"].includes(reason.Code),
+    )) return false;
+    throw err;
+  }
 }
 
 export async function putItem(item: Record<string, any>) {

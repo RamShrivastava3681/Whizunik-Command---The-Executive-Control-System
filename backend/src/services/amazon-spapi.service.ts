@@ -6,6 +6,12 @@ import { classifyError } from "../lib/amazon-error-classification.js";
 
 type Json = Record<string, any>;
 
+export interface AmazonShipmentPayload {
+  marketplaceId: string;
+  packageDetail: { packageReferenceId: string; carrierCode: string; carrierName: string;
+    trackingNumber: string; shipDate: string; orderItems: { orderItemId: string; quantity: number }[] };
+}
+
 interface TokenCache {
   accessToken: string | null;
   expiresAt: number; // epoch ms
@@ -387,6 +393,8 @@ export class AmazonSpApiService {
     body,
     idempotencyKey,
     maxRetries = 5,
+    require204 = false,
+    timeoutMs,
     traceId,
     clientId,
     sellerId,
@@ -399,6 +407,8 @@ export class AmazonSpApiService {
     body?: any;
     idempotencyKey?: string;
     maxRetries?: number;
+    require204?: boolean;
+    timeoutMs?: number;
     traceId?: string;
     clientId?: string | null;
     sellerId?: string | null;
@@ -513,13 +523,14 @@ export class AmazonSpApiService {
           method,
           headers: realHeaders,
           body: body ? JSON.stringify(body) : undefined,
+          ...(require204 || timeoutMs ? { signal: AbortSignal.timeout(timeoutMs ?? 30_000), redirect: "error" as const } : {}),
         });
 
         const duration = Date.now() - start;
         const retryAfter = res.headers.get("retry-after") || res.headers.get("x-amzn-RateLimit-Retry-After");
         const rateLimitLimit = res.headers.get("x-amzn-RateLimit-Limit");
 
-        if (res.status === 401) {
+        if (res.status === 401 && attempt < maxRetries) {
           log.warn({
             operation,
             endpoint: path,
@@ -543,7 +554,7 @@ export class AmazonSpApiService {
           continue;
         }
 
-        if (res.status === 429 || res.status === 503) {
+        if ((res.status === 429 || res.status === 503) && attempt < maxRetries) {
           const retryAfterSec = retryAfter ? parseInt(retryAfter, 10) : null;
           const backoffMs = retryAfterSec ? retryAfterSec * 1000 : Math.min(1000 * 2 ** attempt, 30_000);
           log.warn({
@@ -591,6 +602,7 @@ export class AmazonSpApiService {
           Object.assign(err, {
             status: res.status,
             amazonRequestId: classified.amazonRequestId,
+            ...(require204 ? { amazonError: text.slice(0, 4096) } : {}),
           });
           // Attach classification so the catch block knows if this is retryable
           Object.defineProperty(err, 'classified', { value: classified, enumerable: false, writable: false });
@@ -610,6 +622,10 @@ export class AmazonSpApiService {
           throw err;
         }
 
+        if (require204) {
+          if (res.status !== 204) throw new Error(`Unexpected Amazon HTTP ${res.status}; shipment acceptance is unconfirmed`);
+          return { httpStatus: 204, requestId: res.headers.get("x-amzn-RequestId") } as T;
+        }
         const contentType = res.headers.get("content-type") || "";
         let result: any;
         if (contentType.includes("application/json")) {
@@ -720,6 +736,26 @@ export class AmazonSpApiService {
   // ──────────────────────────────────────────────────────────────────────────
   // Orders API (instrumented)
   // ──────────────────────────────────────────────────────────────────────────
+
+  async getOrderPackages(orderId: string, clientId: string): Promise<unknown> {
+    if (!config.amazon.deliveryReadsEnabled || clientId !== config.amazon.sharedClientId) {
+      throw new Error("Amazon delivery reads are disabled or the configured seller does not match");
+    }
+    // Orders 2026-01-01 has no 'v' in this path. Do not request buyer or recipient data.
+    return this.request({ operation: "getOrderPackages", method: "GET", clientId,
+      path: `/orders/2026-01-01/orders/${encodeURIComponent(orderId)}`, query: { includedData: "PACKAGES" },
+      maxRetries: 0, timeoutMs: 15_000, module: "delivery" });
+  }
+
+  async confirmShipment(orderId: string, payload: AmazonShipmentPayload, clientId: string) {
+    if (!config.amazon.shipmentWritesEnabled || clientId !== config.amazon.sharedClientId || payload.marketplaceId !== this.marketplaceId) {
+      throw new Error("Amazon shipment writes are disabled or the configured seller scope does not match");
+    }
+    return this.request<{ httpStatus: number; requestId: string | null }>({
+      operation: "confirmShipment", method: "POST", path: `/orders/v0/orders/${encodeURIComponent(orderId)}/shipmentConfirmation`,
+      body: payload, clientId, module: "shipment-confirmation", maxRetries: 0, require204: true,
+    });
+  }
 
   async getOrders({
     createdAfter,

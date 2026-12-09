@@ -30,6 +30,9 @@ export class AmazonSkuMappingService {
     status?: "Mapped" | "Pending" | "Error";
     safetyStock?: number;
   }) {
+    data.channelSku = String(data.channelSku ?? "").trim();
+    data.whizunikSku = String(data.whizunikSku ?? "").trim();
+    if (!data.channelSku || !data.whizunikSku) throw new Error("Both the Amazon SKU and the WhizUnik SKU are required");
     // Check for duplicate mapping
     const existing = await findByChannelSku(data.clientId, data.channelSku);
     if (existing) {
@@ -100,7 +103,7 @@ export class AmazonSkuMappingService {
     error?: string;
   }> {
     const mapping = await findByChannelSku(clientId, amazonSku);
-    if (mapping) {
+    if (mapping && ["Mapped", "Active"].includes(mapping.status) && mapping.whizunikSku?.trim()) {
       return { isMapped: true, whizunikSku: mapping.whizunikSku, mapping };
     }
     return { isMapped: false, error: `Amazon SKU "${amazonSku}" is not mapped to a WhizUnik SKU. Manual mapping required.` };

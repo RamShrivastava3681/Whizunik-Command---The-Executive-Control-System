@@ -2,6 +2,7 @@ import { v4 as uuid } from "uuid";
 import * as db from "../dynamodb.js";
 
 export interface MarketplaceAmazonOrder {
+  shipmentSource?: { marketplaceId: string; channel: string; status: string; easyShip: boolean } | null;
   pk: string;
   sk: string;
   gsi1pk: string;
@@ -189,6 +190,7 @@ export async function create(
       country: "",
     },
     shippingMethod: data.shippingMethod,
+    shipmentSource: data.shipmentSource ?? null,
     fulfilmentType: data.fulfilmentType || "FBA",
     expectedDispatchDate: data.expectedDispatchDate ?? null,
     amazonOrderStatus: data.amazonOrderStatus || "Pending",

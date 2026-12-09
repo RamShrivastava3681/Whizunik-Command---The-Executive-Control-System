@@ -16,6 +16,8 @@ import { PaymentTermsType, DispatchCondition, DueBasis, normalizePaymentTermsTyp
 
 export interface GoodsSalesOrderLine {
   productId: string;
+  /** Original seller SKU, even when the catalogue uses a different SKU. */
+  marketplaceSku?: string;
   sku: string | null;
   name: string;
   /** Unit of measure from the catalogue (piece, pair, carton…) */
@@ -56,6 +58,11 @@ export type GoodsSalesOrderStatus =
   | "partially_dispatched"
   | "fully_dispatched"
   | "cancelled";
+
+/** The original importer stored the Amazon seller SKU in the line note only. */
+export function amazonSellerSku(line: GoodsSalesOrderLine): string {
+  return line.marketplaceSku ?? line.notes?.match(/^Amazon SKU (.+?)(?: \(not mapped to a WhizUnik product\))?$/)?.[1] ?? line.sku ?? "";
+}
 
 export interface GoodsSalesOrder {
   pk: string;
@@ -200,6 +207,15 @@ export interface GoodsSalesOrder {
   channel?: string | null;
   /** The marketplace's own order id (Amazon Order ID etc.), unique per channel. */
   externalOrderId?: string | null;
+  /** An Amazon stock hold tracked in the location's primary-key reservation ledger. */
+  marketplaceHold?: "held" | "released" | "consumed" | null;
+  marketplaceDispatch?: {
+    id: string; number: string; courier: string; awb: string; requestedAt: string; requestedBy: string;
+  };
+  shipmentConfirmation?: { state: "sending" | "accepted" | "failed" | "unknown"; error: string | null; requestId: string | null };
+  marketplaceDelivery?: { observedAt: string; orderId: string; marketplaceId: string; packageReferenceId: string; trackingNumber: string };
+  marketplaceSettlement?: { settlementId: string; reportId: string; evidenceId: string; currency: "INR";
+    orderNetPaise: number; payoutPaise: number; bankReference: string; creditedOn: string; matchedAt: string; matchedBy: string };
   lines: GoodsSalesOrderLine[];
   totalQty: number;
   subtotal: number;
@@ -252,7 +268,7 @@ function netValue(
   return g * (1 - disc / 100);
 }
 
-function computeLineTotals(
+export function computeLineTotals(
   lines: GoodsSalesOrderLine[],
 ): GoodsSalesOrderLine[] {
   return lines.map((l) => {

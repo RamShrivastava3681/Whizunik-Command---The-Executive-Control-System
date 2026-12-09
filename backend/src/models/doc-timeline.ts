@@ -55,7 +55,7 @@ export async function listForDoc(docType: string, docId: string): Promise<Timeli
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 
-export async function addEntry(data: {
+type TimelineInput = {
   clientId: string;
   docType: string;
   docId: string;
@@ -69,9 +69,9 @@ export async function addEntry(data: {
   prevStatus?: string | null;
   newStatus?: string | null;
   mentionedUser?: string | null;
-}): Promise<TimelineEntry> {
-  const id = uuid();
-  const now = db.nowISO();
+};
+
+export function buildEntry(data: TimelineInput, id: string, now: string): TimelineEntry {
   const item: TimelineEntry = {
     pk: `TIMELINE#${data.docType}#${data.docId}`,
     sk: `ENTRY#${now}#${id}`,
@@ -94,6 +94,11 @@ export async function addEntry(data: {
     mentionedUser: data.mentionedUser ?? null,
     createdAt: now,
   };
+  return item;
+}
+
+export async function addEntry(data: TimelineInput): Promise<TimelineEntry> {
+  const item = buildEntry(data, uuid(), db.nowISO());
   await db.putItem(item);
   return item;
 }

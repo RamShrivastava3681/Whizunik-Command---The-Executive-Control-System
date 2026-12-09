@@ -128,6 +128,9 @@ export interface GoodsDispatchLine {
 }
 
 export interface GoodsDispatch {
+  /** Warehouse handoff recorded; not evidence that Amazon accepted the tracking. */
+  marketplaceConfirmationStatus?: "pending" | "accepted" | "failed";
+  externalOrderId?: string;
   pk: string;
   sk: string;
   gsi1pk: string;
@@ -310,9 +313,10 @@ export async function get(id: string) {
   return db.getItem(`GOODS_DISPATCH#${id}`) as Promise<GoodsDispatch | null>;
 }
 
-export async function create(data: Partial<GoodsDispatch> & { clientId: string; goodsSalesOrderId: string; lines: GoodsDispatchLine[] }) {
-  const id = uuid();
-  const now = db.nowISO();
+type DispatchInput = Partial<GoodsDispatch> & { clientId: string; goodsSalesOrderId: string; lines: GoodsDispatchLine[] };
+
+/** Build without writing, so a marketplace dispatch can commit with its inventory debits. */
+export function buildDispatch(data: DispatchInput, id: string, now: string) {
   const lines = normalizeLines(data.lines ?? []);
   const item: GoodsDispatch = {
     pk: `GOODS_DISPATCH#${id}`,
@@ -408,6 +412,11 @@ export async function create(data: Partial<GoodsDispatch> & { clientId: string; 
     createdAt: now,
     updatedAt: now,
   };
+  return item;
+}
+
+export async function create(data: DispatchInput) {
+  const item = buildDispatch(data, uuid(), db.nowISO());
   await db.putItem(item);
   return item;
 }

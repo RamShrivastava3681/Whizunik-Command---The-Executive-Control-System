@@ -6,12 +6,21 @@
 import * as StockMovement from "../models/stock-movement.js";
 import * as StockLocation from "../models/stock-location.js";
 import * as GoodsSO from "../models/goods-sales-order.js";
+import * as db from "../dynamodb.js";
+
+export const marketplaceHoldsPk = (clientId: string, locationId: string) =>
+  `MARKETPLACE_HOLDS#${encodeURIComponent(clientId)}#${encodeURIComponent(locationId)}`;
+
+const locationHolds = (clientId: string, locationId: string) =>
+  db.queryAllByPk(marketplaceHoldsPk(clientId, locationId), { consistentRead: true });
 
 /** Available stock per product at a location (confirmed credits − confirmed debits). */
 export async function stockBalanceByProduct(
   clientId: string,
   locationId: string,
+  holdSnapshot?: Awaited<ReturnType<typeof locationHolds>>,
 ): Promise<Map<string, number>> {
+  const holds = holdSnapshot ?? await locationHolds(clientId, locationId);
   const movements = await StockMovement.list(clientId);
   // Legacy movements created before location tracking (no source/destination)
   // count toward the Central Warehouse so old credit entries remain
@@ -39,6 +48,15 @@ export async function stockBalanceByProduct(
         (m.direction === "in" ? m.quantity : -m.quantity),
     );
   }
+  // GSI1 may not yet expose a newly committed debit. A consumed hold is durable
+  // proof of the exact movements committed in its transaction; count missing IDs once.
+  const visible = new Set(movements.map((movement) => movement.id));
+  for (const hold of holds) {
+    if (hold.state !== "consumed") continue;
+    for (const line of hold.lines) {
+      if (!visible.has(line.movementId)) balance.set(line.productId, (balance.get(line.productId) ?? 0) - line.quantity);
+    }
+  }
   return balance;
 }
 
@@ -54,12 +72,31 @@ export async function reservedStockByProduct(
   clientId: string,
   excludeSoId?: string,
   locationId?: string,
+  holdSnapshot?: Awaited<ReturnType<typeof locationHolds>>,
 ): Promise<Map<string, number>> {
-  const sos = await GoodsSO.list(clientId);
+  // Do not miss older B2B reservations just because 500 newer SOs exist.
+  const sos: GoodsSO.GoodsSalesOrder[] = [];
+  let cursor: Record<string, any> | undefined;
+  do {
+    const page = await db.queryByGSI1(clientId, { entityType: "GoodsSalesOrder", limit: 500, exclusiveStartKey: cursor });
+    sos.push(...page.items as GoodsSO.GoodsSalesOrder[]);
+    cursor = page.lastKey;
+  } while (cursor);
   const reservedMap = new Map<string, number>();
+
+  if (locationId) {
+    const holds = holdSnapshot ?? await locationHolds(clientId, locationId);
+    for (const hold of holds) {
+      if (hold.state !== "held" || hold.salesOrderId === excludeSoId) continue;
+      for (const line of hold.lines) {
+        reservedMap.set(line.productId, (reservedMap.get(line.productId) ?? 0) + line.quantity);
+      }
+    }
+  }
 
   for (const so of sos) {
     if (!so || so.id === excludeSoId || so.status === "cancelled") continue;
+    if (locationId && so.marketplaceHold) continue; // already counted from the primary ledger
     // Stock is held from warehouse sign-off until dispatch. The status decides,
     // not stockStatus: an order rejected back to draft / warehouse_pending
     // keeps stockStatus "reserved" but must release its stock.
@@ -107,8 +144,9 @@ export async function availableStockByProduct(
   }
 
   let onHand = new Map<string, number>();
+  const holds = locId ? await locationHolds(clientId, locId) : undefined;
   if (locId) {
-    onHand = await stockBalanceByProduct(clientId, locId);
+    onHand = await stockBalanceByProduct(clientId, locId, holds);
   } else {
     const movements = await StockMovement.list(clientId);
     for (const m of movements) {
@@ -120,7 +158,7 @@ export async function availableStockByProduct(
     }
   }
 
-  const reserved = await reservedStockByProduct(clientId, excludeSoId, locId);
+  const reserved = await reservedStockByProduct(clientId, excludeSoId, locId, holds);
   const available = new Map<string, number>();
 
   for (const [pid, oh] of onHand.entries()) {
