@@ -112,6 +112,7 @@ class Command {
 export class GetCommand extends Command {}
 export class BatchGetCommand extends Command {}
 export class PutCommand extends Command {}
+export class TransactWriteCommand extends Command {}
 export class UpdateCommand extends Command {}
 export class DeleteCommand extends Command {}
 export class QueryCommand extends Command {}
@@ -123,6 +124,20 @@ export const sentCommands: string[] = [];
 async function send(cmd: Command): Promise<any> {
   sentCommands.push(cmd.constructor.name);
   const input = cmd.input;
+  if (cmd instanceof TransactWriteCommand) {
+    const puts = input.TransactItems.flatMap((entry: any) => entry.Put ? [entry.Put] : []);
+    const reasons = input.TransactItems.map((entry: any) => {
+      const op = entry.Put ?? entry.ConditionCheck;
+      const current = table.get(keyOf(op.Item ?? op.Key));
+      return { Code: evaluate(op.ConditionExpression, current ?? {}, op.ExpressionAttributeValues, op.ExpressionAttributeNames)
+        ? "None" : "ConditionalCheckFailed" };
+    });
+    if (reasons.some((r: any) => r.Code !== "None")) {
+      throw Object.assign(new Error("Transaction cancelled"), { name: "TransactionCanceledException", CancellationReasons: reasons });
+    }
+    for (const put of puts) table.set(keyOf(put.Item), clone(put.Item));
+    return {};
+  }
   if (cmd instanceof GetCommand) return { Item: clone(table.get(keyOf(input.Key))) };
   if (cmd instanceof BatchGetCommand) {
     const firstRequest = Object.entries(input.RequestItems ?? {})[0] as [string, Item] | undefined;

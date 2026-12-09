@@ -28,6 +28,31 @@ function normalizeCashFlowResponse<T>(value: T): T {
 // against the camelCase service shapes convert back with this.
 const camelizeResponse = normalizeCashFlowResponse;
 
+interface SalesOrderStockLine {
+  productId: string;
+  name: string;
+  required: number;
+  available: number;
+  onHand: number;
+  reservedByOthers: number;
+  sufficient: boolean;
+}
+
+export interface MarketplacePickList {
+  orderId: string;
+  orderNumber: string;
+  externalOrderId: string;
+  warehouse: string;
+  reservedAt: string;
+  packedAt: string | null;
+  packedBy: string | null;
+  lines: { lineNo: number; name: string; sku: string | null; marketplaceSku: string; quantity: number; pickedBy: string | null; pickedAt: string | null }[];
+}
+
+export type MarketplacePackingAction =
+  | { action: "pick"; reservedAt: string; lineNo: number; quantity: number }
+  | { action: "pack"; reservedAt: string };
+
 async function request<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const headers: Record<string, string> = {
@@ -559,10 +584,31 @@ const api = {
       api.post<any>(`/goods-sales-orders/${id}/sales-review`, { action, notes }),
     checkerApprove: (id: string, action: "approve" | "reject", notes?: string) =>
       api.post<any>(`/goods-sales-orders/${id}/checker-approve`, { action, notes }),
-    checkStock: (id: string, locationId?: string) =>
-      api.get<any>(
-        `/goods-sales-orders/${id}/stock-check${locationId ? `?locationId=${encodeURIComponent(locationId)}` : ""}`,
+    reserveMarketplace: (id: string, locationId: string) =>
+      api.post<{ shortages: { sku: string; required: number; available: number }[] }>(
+        `/goods-sales-orders/${encodeURIComponent(id)}/marketplace-reserve`, { location_id: locationId },
       ),
+    marketplacePickList: (id: string) =>
+      api.get<MarketplacePickList>(`/goods-sales-orders/${encodeURIComponent(id)}/marketplace-pick-list`).then(camelizeResponse),
+    confirmMarketplaceWork: (id: string, action: MarketplacePackingAction) =>
+      api.post<MarketplacePickList>(`/goods-sales-orders/${encodeURIComponent(id)}/marketplace-pick-list`, action).then(camelizeResponse),
+    dispatchMarketplace: (id: string, data: { reservedAt: string; packedAt: string; courier: string; awb: string; carrierCode?: string; independentShipping?: boolean }) =>
+      api.post<{ id: string; number: string; courier: string; awb: string }>(
+        `/goods-sales-orders/${encodeURIComponent(id)}/marketplace-dispatch`, data),
+    amazonConfirmation: (id: string) => api.get<{
+      enabled: boolean; hasSnapshot: boolean; state: string | null; courier: string; awb: string; carrierCode: string;
+      error: string | null; requestId: string | null; attempts: number;
+      deliveryEnabled: boolean;
+      delivery: { outcome: string; checkedAt: string; message: string; packageStatus: string | null } | null;
+    }>(`/goods-sales-orders/${encodeURIComponent(id)}/amazon-confirmation`).then(camelizeResponse),
+    sendAmazonConfirmation: (id: string, input: { courier: string; awb: string; carrierCode: string; independentShipping: boolean }) =>
+      api.post<{ state: string; error: string | null }>(`/goods-sales-orders/${encodeURIComponent(id)}/amazon-confirmation`, input),
+    checkAmazonDelivery: (id: string) => api.post<{ outcome: string; message: string }>(
+      `/goods-sales-orders/${encodeURIComponent(id)}/amazon-delivery-check`, {}),
+    checkStock: (id: string, locationId?: string) =>
+      api.get<{ sufficient: boolean; shortLines: SalesOrderStockLine[]; lineChecks: SalesOrderStockLine[] }>(
+        `/goods-sales-orders/${id}/stock-check${locationId ? `?locationId=${encodeURIComponent(locationId)}` : ""}`,
+      ).then(camelizeResponse),
   },
 
   // Public document approvals (tokenised links emailed to debtors/checkers)
@@ -716,6 +762,14 @@ const api = {
       api.put<any>("/amazon/refunds/check-existence", { amazonOrderId }),
   },
   amazonSettlements: {
+    reports: () => api.get<{ reportId: string; from: string | null; to: string | null }[]>("/amazon/finance/settlement-reports").then(camelizeResponse),
+    previewOrder: (orderId: string, reportId: string) => api.post<{
+      id: string; reportId: string; settlementId: string; externalOrderId: string; soNumber: string;
+      depositDate: string; payoutPaise: number; grossPaise: number; netPaise: number; feesPaise: number;
+      otherOrderAdjustmentsPaise: number; accountAdjustmentsPaise: number;
+    }>(`/amazon/finance/orders/${encodeURIComponent(orderId)}/settlement-preview`, { reportId }).then(camelizeResponse),
+    matchOrder: (orderId: string, input: { evidenceId: string; amount: string; creditedOn: string; reference: string; bankCreditVerified: boolean }) =>
+      api.post<{ bankReference: string; settlementId: string; matchedAt: string }>(`/amazon/finance/orders/${encodeURIComponent(orderId)}/settlement-match`, input).then(camelizeResponse),
     list: (clientId?: string) =>
       api
         .get<any[]>(

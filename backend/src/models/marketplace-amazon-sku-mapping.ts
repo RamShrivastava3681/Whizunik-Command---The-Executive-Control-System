@@ -35,12 +35,16 @@ function key(id: string) {
 
 export async function list(clientId?: string) {
   if (clientId) {
-    const { items } = await db.queryByGSI1(clientId, {
-      entityType: "MarketplaceAmazonSkuMapping",
-      limit: 500,
-      reverse: true,
-    });
-    return items as MarketplaceAmazonSkuMapping[];
+    const mappings: MarketplaceAmazonSkuMapping[] = [];
+    let cursor: Record<string, any> | undefined;
+    do {
+      const page = await db.queryByGSI1(clientId, {
+        entityType: "MarketplaceAmazonSkuMapping", limit: 500, reverse: true, exclusiveStartKey: cursor,
+      });
+      mappings.push(...page.items as MarketplaceAmazonSkuMapping[]);
+      cursor = page.lastKey;
+    } while (cursor);
+    return mappings;
   }
   return db.scanByType("MarketplaceAmazonSkuMapping", { limit: 2000 }) as Promise<MarketplaceAmazonSkuMapping[]>;
 }
@@ -107,7 +111,8 @@ export async function update(id: string, updates: Partial<MarketplaceAmazonSkuMa
 
 export async function findByChannelSku(clientId: string, channelSku: string): Promise<MarketplaceAmazonSkuMapping | null> {
   const items = await list(clientId);
-  return items.find((m) => m.channelSku === channelSku) || null;
+  const key = channelSku.trim().toUpperCase();
+  return items.find((m) => m.channelSku?.trim().toUpperCase() === key) || null;
 }
 
 export async function findByWhizunikSku(clientId: string, whizunikSku: string): Promise<MarketplaceAmazonSkuMapping | null> {

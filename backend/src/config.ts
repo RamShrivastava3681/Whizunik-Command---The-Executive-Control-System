@@ -175,6 +175,9 @@ export const config = {
 
   // ── Amazon Selling Partner API (SP-API) / LWA ─────────────────────────────
   amazon: {
+    shipmentWritesEnabled: process.env.AMAZON_ENABLE_SHIPMENT_CONFIRMATION === "true",
+    deliveryReadsEnabled: process.env.AMAZON_ENABLE_DELIVERY_SYNC === "true",
+    settlementReadsEnabled: process.env.AMAZON_ENABLE_SETTLEMENT_READS === "true",
     clientId: process.env.AMAZON_CLIENT_ID || "",
     clientSecret: process.env.AMAZON_CLIENT_SECRET || "",
     refreshToken: process.env.AMAZON_REFRESH_TOKEN || "",

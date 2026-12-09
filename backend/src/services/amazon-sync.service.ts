@@ -16,6 +16,7 @@ import {
 import { amazonApplicationStatus, type DashboardStatus } from "../lib/amazon-application-status.js";
 import { amazonSyncClientIds, sharedAmazonClientId } from "../lib/amazon-client.js";
 import { syncMarketplaceSalesOrders } from "./marketplace-sales-orders.service.js";
+import { drainShipmentQueue, pollAmazonDeliveries } from "./amazon-shipment-confirmation.service.js";
 
 type Module = SyncStatusModel.MarketplaceAmazonSyncStatus["module"];
 
@@ -137,6 +138,8 @@ function normalizeOrder(clientId: string, order: any): Partial<OrderModel.Market
         },
     shippingMethod: order.ShippingMethod || "",
     fulfilmentType: fulfilmentType as any,
+    shipmentSource: { marketplaceId: String(order.MarketplaceId ?? ""), channel: String(order.FulfillmentChannel ?? ""),
+      status: String(order.OrderStatus ?? ""), easyShip: Boolean(order.EasyShipShipmentStatus) },
     expectedDispatchDate: null,
     amazonOrderStatus: mapAmazonOrderStatus(order.OrderStatus) as any,
     invoiceStatus: "Pending",
@@ -313,11 +316,15 @@ export class AmazonSyncService {
           });
           if (r.failed) log.warn({ operation: "syncAll.salesOrders", stage: "error", config: { channel: r.channel, errors: r.errors.slice(0, 5) } });
         }
+        await drainShipmentQueue(clientId);
       } catch (err: any) {
         log.error({ operation: "syncAll.salesOrders", stage: "error", errorMessage: err?.message || String(err) });
       }
     }
 
+    // The accepted parcel's durable snapshot outlives the short-lived Amazon order cache.
+    try { await pollAmazonDeliveries(clientId); }
+    catch (err: any) { log.error({ operation: "syncAll.delivery", stage: "error", errorMessage: err?.message || String(err) }); }
     log.info({ operation: "syncAll", stage: "after", config: { modulesCompleted: modules.length } });
     return results;
   }
@@ -451,6 +458,7 @@ export class AmazonSyncService {
               await OrderModel.update(existingOrder.id, {
                 orderDate: normalized.orderDate,
                 amazonOrderStatus: normalized.amazonOrderStatus,
+                shipmentSource: normalized.shipmentSource,
                 amazonLastUpdatedAt: normalized.amazonLastUpdatedAt,
                 // Once the item sync has run, its per-item quantity and price are more exact.
                 ...(existingOrder.itemsSyncedAt
