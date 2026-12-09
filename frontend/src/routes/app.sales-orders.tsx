@@ -142,6 +142,10 @@ type SO = {
   buyer_order_no: string | null;
   /** Marketplace the order came from (Amazon, Flipkart, Myntra); null for orders entered here. */
   channel?: string | null;
+  workflow_status?: string | null;
+  marketplace_settlement?: { settlement_id: string } | null;
+  current_owner_role?: string | null;
+  next_required_action?: string | null;
   reference_no: string | null;
   delivery_note: string | null;
   dispatch_doc_no: string | null;
@@ -328,6 +332,17 @@ const SO_STATUS_LABELS: Record<string, string> = {
   fully_dispatched: "Fully dispatched",
   cancelled: "Cancelled",
 };
+
+function marketplaceStatusLabel(so: SO) {
+  if (!so.channel || !so.workflow_status) return undefined;
+  if (so.workflow_status === "closed" && !so.marketplace_settlement) return undefined;
+  const labels: Record<string, string> = {
+    sku_mapping_required: "SKU mapping required", awaiting_stock: "Awaiting stock",
+    stock_reserved: "Stock reserved", packed: "Packed", dispatch_requested: "Dispatch requested",
+    dispatched: "Dispatched", delivered: "Delivered", closed: "Closed · Settlement matched", dispatch_failed: "Dispatch failed", return_review_required: "Post-dispatch return review", stock_reconciliation_required: "Shipped — stock needs reconciliation",
+  };
+  return labels[so.workflow_status];
+}
 
 const SO_STATUS_TONES: Record<string, string> = {
   draft: "bg-muted/60 text-muted-foreground border-border",
@@ -753,7 +768,7 @@ export function SalesOrdersPage(
                             <td className="px-5 py-3">
                               <StatusPill
                                 status={s.status}
-                                label={SO_STATUS_LABELS[s.status] ?? s.status}
+                                label={marketplaceStatusLabel(s) ?? SO_STATUS_LABELS[s.status] ?? s.status}
                                 tone={SO_STATUS_TONES[s.status]}
                               />
                               {s.debtor_approval_status && (
@@ -1639,14 +1654,14 @@ function SOModal({
           docType="Sales order"
           docNumber={so.so_number ?? "—"}
           status={so.status}
-          statusLabel={statusLabel("sales_order", so.status)}
-          owner={ownerLabel((so as any).owner_role, (so as any).assigned_user_name)}
-          nextAction={(so as any).next_action ?? "None"}
+          statusLabel={marketplaceStatusLabel(so) ?? statusLabel("sales_order", so.status)}
+          owner={ownerLabel(so.current_owner_role ?? (so as any).owner_role, (so as any).assigned_user_name)}
+          nextAction={so.next_required_action ?? (so as any).next_action ?? "None"}
           inventoryImpact={inventoryImpact("sales_order", so)}
           cashImpact={cashImpact("sales_order", so)}
         />
       )}
-      {isEdit && so && stockCheckQ.data && (
+      {isEdit && so && so.workflow_status !== "sku_mapping_required" && stockCheckQ.data && (
         <div
           className={`mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs ${
             stockCheckQ.data.sufficient

@@ -150,6 +150,8 @@ import {
 import { fyTag, nextInSeries } from "../lib/doc-series.js";
 import * as Combined from "../models/models-combined.js";
 import * as StockLocation from "../models/stock-location.js";
+import { approveMarketplaceOrder, confirmMarketplaceWork, marketplacePickList, requestMarketplaceDispatch, WarehouseConflict } from "../services/marketplace-warehouse.service.js";
+import { checkAmazonDelivery, ConfirmationConflict, processShipmentConfirmation, shipmentConfirmationStatus } from "../services/amazon-shipment-confirmation.service.js";
 import {
   stockBalanceByProduct,
   availableStockByProduct,
@@ -6820,6 +6822,7 @@ router.put("/goods-sales-orders/:id", authMiddleware, async (req, res) => {
     }
     const current = await GoodsSO.get(req.params.id);
     if (!current) return res.status(404).json({ error: "Sales order not found" });
+    if (current.channel === "Amazon") return res.status(409).json({ error: "Imported Amazon orders are managed by marketplace sync and warehouse actions" });
     // Workflow states are changed only through the dedicated review endpoints.
     // This prevents a generic edit request from skipping Sales, Warehouse, or
     // Checker approval. Cancellation remains an explicit normal edit action.
@@ -6927,6 +6930,8 @@ router.put("/goods-sales-orders/:id", authMiddleware, async (req, res) => {
 });
 router.delete("/goods-sales-orders/:id", authMiddleware, async (req, res) => {
   try {
+    const current = await GoodsSO.get(req.params.id);
+    if (current?.channel === "Amazon") return res.status(409).json({ error: "Imported Amazon orders cannot be deleted manually" });
     await GoodsSO.remove(req.params.id);
     res.json({ success: true });
   } catch (err: any) {
@@ -7073,7 +7078,108 @@ router.post(
   },
 );
 
-/** Warehouse sign-off: warehouse_pending -> checker_pending. */
+router.post("/goods-sales-orders/:id/marketplace-reserve", authMiddleware,
+  requireRole("operations", "factor_admin", "super_admin"), async (req, res) => {
+    try {
+      const so = await GoodsSO.get(req.params.id);
+      if (!so || (so.clientId !== req.user!.userId && !isStaffAccount(req.user?.roles))) {
+        return res.status(404).json({ error: "Sales order not found" });
+      }
+      const locationId = String(req.body?.locationId ?? "").trim();
+      if (!locationId) return res.status(400).json({ error: "Select a warehouse first" });
+      const result = await approveMarketplaceOrder(so.id, locationId, req.user!.userId);
+      if (result.changed) timelineStatus(req,
+        { clientId: so.clientId, docType: "sales_order", docId: so.id, docNumber: so.soNumber },
+        so.workflowStatus ?? so.status, result.order.workflowStatus!, result.order.warehouseNotes ?? "");
+      res.json(result);
+    } catch (err: any) {
+      res.status(err instanceof WarehouseConflict ? 409 : 500).json({ error: err.message });
+    }
+  });
+
+async function scopedPickPackOrder(req: Request, res: Response, next: NextFunction) {
+  try {
+    const so = await GoodsSO.get(req.params.id);
+    if (!so || (so.clientId !== req.user!.userId && !isStaffAccount(req.user?.roles))) {
+      return res.status(404).json({ error: "Sales order not found" });
+    }
+    res.locals.pickPackOrder = so;
+    next();
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+}
+
+router.route("/goods-sales-orders/:id/marketplace-pick-list")
+  .get(authMiddleware, scopedPickPackOrder, async (req, res) => {
+    try {
+      res.json(await marketplacePickList(req.params.id));
+    } catch (err: any) {
+      res.status(err instanceof WarehouseConflict ? 409 : 500).json({ error: err.message });
+    }
+  })
+  .post(authMiddleware, requireRole("operations", "factor_admin", "super_admin"), scopedPickPackOrder, async (req, res) => {
+    try {
+      const { action, reservedAt, lineNo, quantity } = req.body ?? {};
+      if (typeof reservedAt !== "string" || !reservedAt || !["pick", "pack"].includes(action) ||
+          (action === "pick" && (!Number.isSafeInteger(lineNo) || lineNo < 1 || !Number.isSafeInteger(quantity) || quantity < 1))) {
+        return res.status(400).json({ error: "Provide a reservation and a valid pick or pack confirmation" });
+      }
+      const command = action === "pick" ? { action: "pick" as const, reservedAt, lineNo, quantity } : { action: "pack" as const, reservedAt };
+      const { list, changed } = await confirmMarketplaceWork(req.params.id, command, req.user!.userId);
+      if (changed) {
+        const so = res.locals.pickPackOrder as GoodsSO.GoodsSalesOrder;
+        const message = action === "pack" ? `Parcel packed at ${list.warehouse}; stock remains reserved` :
+          `Picked line ${lineNo}: ${list.lines[lineNo - 1].marketplaceSku}, quantity ${quantity} at ${list.warehouse}`;
+        timelineStatus(req, { clientId: so.clientId, docType: "sales_order", docId: so.id, docNumber: so.soNumber },
+          "stock_reserved", action === "pack" ? "packed" : "stock_reserved", message, action === "pack" ? "status_change" : "system");
+      }
+      res.json(list);
+    } catch (err: any) {
+      res.status(err instanceof WarehouseConflict ? 409 : 500).json({ error: err.message });
+    }
+  });
+
+router.post("/goods-sales-orders/:id/marketplace-dispatch", authMiddleware,
+  requireRole("operations", "factor_admin", "super_admin"), scopedPickPackOrder, async (req, res) => {
+    try {
+      const { reservedAt, packedAt, courier, awb, independentShipping, carrierCode } = req.body ?? {};
+      const { dispatch, changed } = await requestMarketplaceDispatch(req.params.id,
+        { reservedAt, packedAt, courier, awb, independentShipping, carrierCode }, req.user!.userId);
+      if (changed) {
+        const so = res.locals.pickPackOrder as GoodsSO.GoodsSalesOrder;
+        timelineStatus(req, { clientId: so.clientId, docType: "sales_order", docId: so.id, docNumber: so.soNumber },
+          "packed", "dispatch_requested", `${dispatch.number}: stock out, ${dispatch.courier}, AWB ${dispatch.awb}. Amazon confirmation pending.`);
+      }
+      res.status(changed ? 201 : 200).json(dispatch);
+    } catch (err: any) {
+      res.status(err instanceof WarehouseConflict ? 409 : 500).json({ error: err.message });
+    }
+  });
+
+router.route("/goods-sales-orders/:id/amazon-confirmation")
+  .get(authMiddleware, scopedPickPackOrder, async (req, res) => {
+    try {
+      res.json(await shipmentConfirmationStatus(res.locals.pickPackOrder.clientId, req.params.id));
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  })
+  .post(authMiddleware, requireRole("operations", "factor_admin", "super_admin"), scopedPickPackOrder, async (req, res) => {
+    try {
+      const { courier, awb, carrierCode, independentShipping } = req.body ?? {};
+      res.json(await processShipmentConfirmation(res.locals.pickPackOrder.clientId, req.params.id,
+        req.user!.userId, { courier, awb, carrierCode, independentShipping: independentShipping === true }));
+    } catch (err: any) { res.status(err instanceof ConfirmationConflict ? 409 : 500).json({ error: err.message }); }
+  });
+
+router.post("/goods-sales-orders/:id/amazon-delivery-check", authMiddleware,
+  requireRole("operations", "factor_admin", "super_admin"), scopedPickPackOrder, async (req, res) => {
+    try {
+      // Accept no user-supplied delivery status. Only an Amazon package read can advance the SO.
+      res.json(await checkAmazonDelivery(res.locals.pickPackOrder.clientId, req.params.id, req.user!.userId));
+    } catch (err: any) { res.status(err instanceof ConfirmationConflict ? 409 : 500).json({ error: err.message }); }
+  });
+
+/** B2B warehouse approval. Marketplace orders follow their own reservation action. */
 router.post(
   "/goods-sales-orders/:id/warehouse-approve",
   authMiddleware,
@@ -7087,6 +7193,12 @@ router.post(
          approve: { from: "warehouse_pending", to: "confirmed" },
          reject: { from: "warehouse_pending", to: "draft" },
        };
+      if (so.channel) {
+        const missing = so.lines.filter((line) => !line.productId).map((line) => line.marketplaceSku ?? line.sku);
+        return res.status(409).json({ error: missing.length
+          ? `SKU mapping required: ${missing.join(", ")}`
+          : "Marketplace orders cannot use the B2B approval and invoice queue. Use marketplace reservation instead." });
+      }
       const transition = transitions[action];
       if (!transition)
         return res.status(400).json({ error: "action must be approve or reject" });
@@ -7388,6 +7500,7 @@ router.post(
           .status(400)
           .json({ error: "status must be approved, on_hold or rejected" });
       }
+      if (so.channel) return res.status(409).json({ error: "Use the marketplace warehouse workflow, not B2B sign-off." });
       const previous = so.warehouseStatus ?? null;
       const updated = await GoodsSO.update(so.id, {
         warehouseStatus: status as any,
@@ -8458,6 +8571,7 @@ router.post(
 // orders — SOs, proformas and sales invoices never touch stock.
 
 function assertSODispatchable(so: any) {
+  if (so.marketplaceHold) throw new Error("Use marketplace pick, pack and dispatch; B2B dispatch cannot consume an Amazon reservation");
   if (so.status === "cancelled")
     throw new Error("Cannot dispatch against a cancelled sales order");
   if (so.status === "draft" || so.status === "pending_review")
@@ -8643,6 +8757,15 @@ router.get("/goods-dispatches", authMiddleware, async (req, res) => {
   }
 });
 
+// Local Amazon handoff notes (deterministic amz- IDs) may be viewed or printed here,
+// but B2B cancel/return/shipping actions must not reverse or duplicate their stock-outs.
+router.use("/goods-dispatches/:id", (req, res, next) => {
+  if (req.params.id.startsWith("amz-") && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    return res.status(409).json({ error: "Use the marketplace workflow to manage this Amazon dispatch note" });
+  }
+  next();
+});
+
 /** POST /goods-dispatches — create a DRAFT dispatch note. No stock impact. */
 router.post("/goods-dispatches", authMiddleware, async (req, res) => {
   try {
@@ -8652,6 +8775,7 @@ router.post("/goods-dispatches", authMiddleware, async (req, res) => {
       return res.status(400).json({ error: "goodsSalesOrderId required" });
     const so = await GoodsSO.get(body.goodsSalesOrderId);
     if (!so) return res.status(404).json({ error: "Sales order not found" });
+    if (so.marketplaceHold) return res.status(409).json({ error: "Reserved Amazon orders require marketplace dispatch" });
     if (so.status === "cancelled")
       return res
         .status(400)

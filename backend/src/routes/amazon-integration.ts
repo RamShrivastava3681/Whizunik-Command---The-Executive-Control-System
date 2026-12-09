@@ -11,7 +11,7 @@ import { AmazonInvoiceService } from "../services/amazon-invoice.service.js";
 import { AmazonFulfilmentService } from "../services/amazon-fulfilment.service.js";
 import { AmazonReturnService } from "../services/amazon-return.service.js";
 import { AmazonRefundService } from "../services/amazon-refund.service.js";
-import { AmazonSettlementService } from "../services/amazon-settlement.service.js";
+import { AmazonSettlementService, closeOrderSettlement, previewOrderSettlement, recentOrderSettlementReports, SettlementConflict } from "../services/amazon-settlement.service.js";
 import { amazonSync } from "../services/amazon-sync.service.js";
 import { amazonSpApi, generateTraceId } from "../services/amazon-spapi.service.js";
 import { validateMarketplaceConfig } from "../lib/amazon-marketplace-config.js";
@@ -602,6 +602,20 @@ router.put("/amazon/refunds/check-existence", authMiddleware, async (req: Reques
 });
 
 // ===================== SETTLEMENT RECONCILIATION =====================
+
+const financeOnly = requireRole("treasury", "factor_admin", "super_admin");
+router.get("/amazon/finance/settlement-reports", authMiddleware, financeOnly, async (req, res) => {
+  try { res.json(await recentOrderSettlementReports(amazonClientId(req))); }
+  catch (err: any) { res.status(err instanceof SettlementConflict ? 409 : 502).json({ error: err.message }); }
+});
+router.post("/amazon/finance/orders/:orderId/settlement-preview", authMiddleware, financeOnly, async (req, res) => {
+  try { res.json(await previewOrderSettlement(amazonClientId(req), req.params.orderId, String(req.body?.reportId ?? ""))); }
+  catch (err: any) { res.status(err instanceof SettlementConflict ? 409 : 502).json({ error: err.message }); }
+});
+router.post("/amazon/finance/orders/:orderId/settlement-match", authMiddleware, financeOnly, async (req, res) => {
+  try { res.json(await closeOrderSettlement(amazonClientId(req), req.params.orderId, req.body ?? {}, req.user!.userId)); }
+  catch (err: any) { res.status(err instanceof SettlementConflict ? 409 : 500).json({ error: err.message }); }
+});
 
 /**
  * GET /amazon/settlements

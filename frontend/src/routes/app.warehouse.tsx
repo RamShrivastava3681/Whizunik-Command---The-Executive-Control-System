@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import api from "@/lib/api-client";
+import api, { type MarketplacePackingAction } from "@/lib/api-client";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth-context";
 import {
   Card,
@@ -91,6 +92,14 @@ type SOLine = {
 };
 
 type SO = {
+  channel?: string | null;
+  client_id: string;
+  workflow_status?: string | null;
+  dispatch_location?: string | null;
+  marketplace_dispatch?: { id: string; number: string; courier: string; awb: string };
+  shipment_confirmation?: { state: string; error: string | null; request_id: string | null };
+  marketplace_settlement?: { settlement_id: string } | null;
+  reference_no?: string | null;
   id: string;
   so_number: string;
   order_date: string;
@@ -156,7 +165,7 @@ type Movement = {
   destination_location_id: string | null;
 };
 
-type Tab = "overview" | "orders" | "open" | "ready" | "dispatches" | "movements" | "inventory" | "manual" | "transporter";
+type Tab = "overview" | "orders" | "pickpack" | "open" | "ready" | "dispatches" | "movements" | "inventory" | "manual" | "transporter";
 
 type OpenSort = "date_desc" | "date_asc" | "customer_asc" | "customer_desc";
 
@@ -188,6 +197,25 @@ export function WarehousePage() {
   const ordersQ = useQuery({
     queryKey: ["wh_sales_orders"],
     queryFn: () => api.goodsSalesOrders.list(),
+  });
+  const [reservationLocations, setReservationLocations] = useState<Record<string, string>>({});
+  const [pickOrderId, setPickOrderId] = useState<string | null>(null);
+  const [confirmationOrder, setConfirmationOrder] = useState<string | null>(null);
+  const locationsQ = useQuery({ queryKey: ["wh_reservation_locations"],
+    queryFn: () => api.stockLocations.list(), enabled: tab === "orders" && canWrite });
+  const reserve = useMutation({
+    mutationFn: ({ id, location }: { id: string; location: string }) => api.goodsSalesOrders.reserveMarketplace(id, location),
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: ["wh_sales_orders"] });
+      qc.invalidateQueries({ queryKey: ["goods-sos"] });
+      qc.invalidateQueries({ queryKey: ["goods_sales_orders"] });
+      qc.invalidateQueries({ queryKey: ["so_stock_check"] });
+      qc.invalidateQueries({ queryKey: ["stock-summary"] });
+      if (result.shortages.length) {
+        toast.warning("Awaiting stock: " + result.shortages.map((s) => `${s.sku} needs ${s.required}, available ${s.available}`).join("; "));
+      } else toast.success("Stock reserved. On-hand quantity has not changed.");
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Reservation failed"),
   });
   const dispatchesQ = useQuery({
     queryKey: ["wh_dispatches"],
@@ -355,7 +383,9 @@ export function WarehousePage() {
   // ── Order sign-off queue (hard gate: only approved SOs can be dispatched) ──
   const signoffOrders = orders
     .filter(
-      (o) => ["warehouse_pending", "checker_pending", "confirmed", "partially_dispatched"].includes(o.status),
+      (o) => ["warehouse_pending", "checker_pending", "confirmed", "partially_dispatched"].includes(o.status) ||
+        ["stock_reserved", "packed", "dispatch_requested", "dispatch_failed", "dispatched", "delivered", "return_review_required"].includes(o.workflow_status ?? "") ||
+        (o.workflow_status === "closed" && !!o.marketplace_settlement),
     )
     .sort((a, b) => {
       // Sort by order date descending (newest first)
@@ -416,6 +446,8 @@ export function WarehousePage() {
   const pendingSignoffs = signoffOrders.filter(
     (o) => o.status === "warehouse_pending",
   );
+  const pickOrders = signoffOrders.filter((o) => o.channel === "Amazon" &&
+    ["stock_reserved", "packed", "dispatch_requested", "dispatch_failed", "dispatched", "delivered", "closed", "return_review_required"].includes(o.workflow_status ?? ""));
 
   // ── Ready to dispatch: warehouse-approved SOs with pending quantity ──
   const readyOrders = useMemo(() => {
@@ -572,6 +604,7 @@ export function WarehousePage() {
   const tabs: { id: Tab; label: string; icon: any; count?: number }[] = [
     { id: "overview", label: "Overview", icon: BarChart3 },
     { id: "orders", label: "Pending Sales Order", icon: ClipboardCheck, count: pendingSignoffs.length },
+    { id: "pickpack", label: "Amazon Pick & Pack", icon: PackageCheck, count: pickOrders.filter((o) => !o.marketplace_dispatch).length },
     { id: "open", label: "Open Sales Orders", icon: FileText, count: openOrders.length },
     { id: "ready", label: "Ready to dispatch", icon: PackageCheck, count: readyOrders.length + readyInvoices.length },
     { id: "dispatches", label: "Dispatches", icon: Truck, count: openDispatches.length },
@@ -848,7 +881,11 @@ export function WarehousePage() {
               <Table head={["Order", "Buyer", "Ordered", "Expected", "Value", "Commercial", "Warehouse", ""]}>
                 {signoffOrders.map((o) => {
                   const wh = o.warehouse_status ?? "pending";
-                  const canDecide = canWrite && o.status === "warehouse_pending";
+                  const canDecide = canWrite && o.status === "warehouse_pending" && !o.channel;
+                  const missingSkus = o.channel && o.status === "warehouse_pending"
+                    ? o.lines.filter((line) => !line.product_id).map((line) => line.sku) : [];
+                  const locations = (locationsQ.data ?? []).filter((loc) => loc.client_id === o.client_id && loc.status === "active" && loc.location_type !== "transit");
+                  const selected = reservationLocations[o.id] ?? o.dispatch_location ?? "";
                   return (
                     <tr key={o.id} className="border-b border-border/60 hover:bg-muted/30">
                       <td className="px-5 py-3">{o.so_number}</td>
@@ -875,6 +912,34 @@ export function WarehousePage() {
                         </span>
                       </td>
                       <td className="px-5 py-3 text-right">
+                        {o.channel && o.status === "warehouse_pending" && (
+                          <div className="text-xs text-muted-foreground">
+                            {missingSkus.length ? <>
+                              SKU mapping required: {missingSkus.join(", ")}
+                              {o.channel === "Amazon" && <a className="ml-1 underline" href="/app/amazon-sku-mappings">Map SKUs</a>}
+                            </> : o.channel !== "Amazon" ? "Marketplace reservation not enabled" :
+                              /\b(FBA|MCF)\b/i.test(o.reference_no ?? "") ? "Fulfilled by Amazon — no local reservation" : <>
+                                {o.workflow_status === "awaiting_stock" && <p>Awaiting stock: {o.warehouse_notes}</p>}
+                                {canWrite && <div className="inline-flex items-center gap-2">
+                                  <select aria-label={`Reservation warehouse for ${o.so_number}`} value={selected}
+                                    onChange={(e) => setReservationLocations((previous) => ({ ...previous, [o.id]: e.target.value }))}>
+                                    <option value="">Select warehouse</option>
+                                    {locations.map((loc) => <option key={loc.id} value={loc.id}>{loc.name}</option>)}
+                                  </select>
+                                  <button disabled={!selected || reserve.isPending} className="rounded bg-primary px-2 py-1 text-primary-foreground disabled:opacity-50"
+                                    onClick={() => reserve.mutate({ id: o.id, location: selected })}>
+                                    {o.workflow_status === "awaiting_stock" ? "Retry reservation" : "Approve & reserve"}
+                                  </button>
+                                </div>}
+                                {locationsQ.isError && <p>Warehouse list could not be loaded.</p>}
+                              </>}
+                          </div>
+                        )}
+                        {o.channel === "Amazon" && ["stock_reserved", "packed"].includes(o.workflow_status ?? "") && (
+                          <button className="text-xs underline" onClick={() => setPickOrderId(o.id)}>
+                            {o.workflow_status === "packed" ? "Packed · View pick list" : "Open pick list"}
+                          </button>
+                        )}
                         {canDecide && (
                           <div className="inline-flex gap-2">
                             <button
@@ -906,11 +971,41 @@ export function WarehousePage() {
               </Table>
             )}
             <p className="mt-4 text-xs text-muted-foreground">
-              Warehouse approval sends the order to the Checker. Dispatch notes cannot be created until both approvals are complete.
-              Approval requires verifying every line item against live stock — short lines block approval.
+              Amazon orders go from stock reservation to Pick &amp; Pack. Stock is not deducted during either step.
             </p>
           </Card>
         )}
+
+        {tab === "pickpack" && (
+          <Card title="Amazon Pick & Pack">
+            {ordersQ.isLoading ? <TableSkeleton rows={3} /> : ordersQ.isError ? <p role="alert">Could not load warehouse orders.</p> :
+              !pickOrders.length ? <EmptyState icon={<PackageCheck className="h-5 w-5" />} title="No reserved orders"
+                description="Reserve stock for a seller-fulfilled Amazon order to open its pick list." /> :
+              <Table head={["Sales order", "Units", "Status", ""]}>
+                {pickOrders.map((order) => <tr key={order.id} className="border-b border-border/60">
+                  <td className="px-5 py-3">{order.so_number}</td>
+                  <td className="px-5 py-3">{order.lines.reduce((sum, line) => sum + line.ordered_qty, 0)}</td>
+                  <td className="px-5 py-3">{order.workflow_status === "return_review_required" ? "Post-dispatch return review" :
+                    order.workflow_status === "delivered" ? "Delivered · Awaiting settlement match" :
+                    order.workflow_status === "closed" ? "Closed · Settlement matched" :
+                    order.workflow_status === "dispatched" ? "Dispatched · Amazon accepted" :
+                    order.workflow_status === "dispatch_failed" ? "Dispatch failed · Review Amazon error" :
+                    order.shipment_confirmation?.state === "unknown" ? "Dispatch requested · Result unconfirmed" :
+                    order.marketplace_dispatch ? "Dispatch requested · Awaiting Amazon confirmation" :
+                    order.workflow_status === "packed" ? "Packed · Not dispatched" : "Stock reserved"}</td>
+                  <td className="px-5 py-3 text-right">{order.marketplace_dispatch ?
+                    <><strong>{order.marketplace_dispatch.number}</strong><div>{order.marketplace_dispatch.courier} · AWB {order.marketplace_dispatch.awb}</div>
+                      <button className="text-primary underline" onClick={() => setConfirmationOrder(order.id)}>Amazon confirmation</button></> :
+                    <button className="text-primary underline" onClick={() => setPickOrderId(order.id)}>
+                      {order.workflow_status === "packed" ? "View parcel / dispatch" : "Open pick list"}
+                    </button>}</td>
+                </tr>)}
+              </Table>}
+          </Card>
+        )}
+        {pickOrderId && <MarketplacePickDialog key={pickOrderId} orderId={pickOrderId} canWrite={canWrite} onClose={() => setPickOrderId(null)} />}
+        {confirmationOrder && <AmazonConfirmationDialog key={confirmationOrder} id={confirmationOrder} canWrite={canWrite}
+          onClose={() => setConfirmationOrder(null)} />}
 
         {approveFor && (
           <SignoffApproveModal
@@ -1617,6 +1712,160 @@ function DispatchTable({
 // ─── Pending Sales Order approval popup ────────────────────────────────
 // Every SO line is fetched with its live in-stock quantity. The user must
 // check each line; approval is blocked while any line is short of stock.
+function AmazonConfirmationDialog({ id, canWrite, onClose }: { id: string; canWrite: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const key = ["amazon-shipment-confirmation", id];
+  const query = useQuery({ queryKey: key, queryFn: () => api.goodsSalesOrders.amazonConfirmation(id), retry: false });
+  const [edit, setEdit] = useState<Partial<{ courier: string; awb: string; carrierCode: string }>>({});
+  const [independent, setIndependent] = useState(false);
+  const data = query.data;
+  const courier = edit.courier ?? data?.courier ?? "";
+  const awb = edit.awb ?? data?.awb ?? "";
+  const carrierCode = edit.carrierCode ?? data?.carrierCode ?? "";
+  const send = useMutation({
+    mutationFn: () => api.goodsSalesOrders.sendAmazonConfirmation(id, { courier, awb, carrierCode, independentShipping: independent }),
+    onSuccess: (result) => {
+      if (result.state === "accepted") toast.success("Amazon accepted the shipment.");
+      else toast.warning(result.state === "failed" ? "Amazon rejected the shipment. Review its error." : "Amazon acceptance is unconfirmed.");
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: key });
+      qc.invalidateQueries({ queryKey: ["wh_sales_orders"] });
+      qc.invalidateQueries({ queryKey: ["goods-sos"] });
+    },
+  });
+  const locked = data?.state === "unknown" || data?.state === "sending";
+  const checkDelivery = useMutation({
+    mutationFn: () => api.goodsSalesOrders.checkAmazonDelivery(id),
+    onSuccess: (result) => {
+      if (result.outcome === "delivered") toast.success("Amazon confirmed delivery. Awaiting settlement match.");
+      else toast.message(result.message);
+    },
+    onSettled: () => {
+      for (const queryKey of [key, ["wh_sales_orders"], ["goods-sos"], ["wh_dispatches"], ["goods_dispatches"]]) {
+        qc.invalidateQueries({ queryKey });
+      }
+    },
+  });
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <DialogContent><DialogHeader><DialogTitle>Amazon shipment confirmation</DialogTitle>
+      <DialogDescription>Warehouse stock has already been deducted. A retry never creates another dispatch note.</DialogDescription>
+    </DialogHeader>
+    {query.isError && <p role="alert">{query.error.message}</p>}
+    {data && <>
+      <p>Result: {data.state ?? "Not queued"} · Attempts: {data.attempts}</p>
+      {data.error && <p role="alert" className="break-words text-destructive">{data.error}</p>}
+      {data.requestId && <p className="text-xs">Amazon request ID: {data.requestId}</p>}
+      {!data.enabled ? <p>Live sending is disabled. Seller account and Amazon permission must be verified first.</p> :
+        !data.hasSnapshot ? <p>No shipment item snapshot. Reconcile this older dispatch manually.</p> :
+        data.state !== "accepted" && canWrite && <fieldset disabled={send.isPending} className="grid gap-2">
+          <label>Courier <input className="w-full rounded border p-2" disabled={locked} value={courier} onChange={(e) => setEdit({ ...edit, courier: e.target.value })} /></label>
+          <label>Amazon carrier code <input className="w-full rounded border p-2" disabled={locked} value={carrierCode} onChange={(e) => setEdit({ ...edit, carrierCode: e.target.value })} /></label>
+          <label>AWB <input className="w-full rounded border p-2" disabled={locked} value={awb} onChange={(e) => setEdit({ ...edit, awb: e.target.value })} /></label>
+          <label><input type="checkbox" checked={independent} onChange={(e) => setIndependent(e.target.checked)} /> Independently shipped; not Easy Ship, Ship+ or Buy Shipping.</label>
+          <button disabled={!independent || !courier.trim() || !carrierCode.trim() || !awb.trim()} className="rounded bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50" onClick={() => send.mutate()}>
+            {locked ? "Retry identical package" : data.state === "failed" ? "Retry corrected tracking" : "Send tracking to Amazon"}</button>
+        </fieldset>}
+    </>}
+    {data?.state === "accepted" && <section className="grid gap-2 border-t pt-3 text-sm">
+      <h3 className="font-medium">Parcel delivery</h3>
+      <p>{data.delivery?.message ?? "No delivery confirmation received."}</p>
+      {data.delivery && <p>Last checked: {new Date(data.delivery.checkedAt).toLocaleString()}</p>}
+      {!data.deliveryEnabled ? <p>Live delivery checks are disabled.</p> : data.delivery?.outcome !== "delivered" && canWrite &&
+        <button disabled={checkDelivery.isPending} className="justify-self-start text-primary underline disabled:opacity-50"
+          onClick={() => checkDelivery.mutate()}>{checkDelivery.isPending ? "Checking Amazon…" : "Check delivery with Amazon"}</button>}
+      {checkDelivery.isError && <p role="alert">{checkDelivery.error.message}</p>}
+    </section>}
+    {send.isError && <p role="alert">{send.error.message}</p>}
+    </DialogContent></Dialog>;
+}
+
+function MarketplacePickDialog({ orderId, canWrite, onClose }: { orderId: string; canWrite: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const key = ["marketplace-pick-list", orderId];
+  const [counts, setCounts] = useState<Record<number, string>>({});
+  const [courier, setCourier] = useState("");
+  const [awb, setAwb] = useState("");
+  const [handoff, setHandoff] = useState(false);
+  const [carrierCode, setCarrierCode] = useState("");
+  const [independent, setIndependent] = useState(false);
+  const query = useQuery({ queryKey: key, queryFn: () => api.goodsSalesOrders.marketplacePickList(orderId), retry: false });
+  const confirm = useMutation({
+    mutationFn: (action: MarketplacePackingAction) => api.goodsSalesOrders.confirmMarketplaceWork(orderId, action),
+    onSuccess: (list, action) => {
+      qc.setQueryData(key, list);
+      qc.invalidateQueries({ queryKey: ["wh_sales_orders"] });
+      qc.invalidateQueries({ queryKey: ["goods-sos"] });
+      if (action.action === "pack") toast.success("Parcel marked Packed. Stock remains reserved.");
+    },
+    onError: () => {
+      qc.invalidateQueries({ queryKey: key });
+      qc.invalidateQueries({ queryKey: ["wh_sales_orders"] });
+    },
+  });
+  const list = query.data;
+  const dispatch = useMutation({
+    mutationFn: () => {
+      if (!list?.packedAt || !handoff) throw new Error("Confirm the physical warehouse handoff first");
+      return api.goodsSalesOrders.dispatchMarketplace(orderId, { reservedAt: list.reservedAt, packedAt: list.packedAt, courier, awb, carrierCode, independentShipping: independent });
+    },
+    onSuccess: (note) => {
+      for (const name of ["wh_sales_orders", "goods-sos", "wh_movements", "wh_dispatches", "stock-summary", "so_stock_check", "goods_dispatches"]) {
+        qc.invalidateQueries({ queryKey: [name] });
+      }
+      qc.removeQueries({ queryKey: key, exact: true });
+      toast.success(`${note.number} saved. Stock deducted; Amazon confirmation pending.`);
+      onClose();
+    },
+    onError: () => qc.invalidateQueries({ queryKey: ["wh_sales_orders"] }),
+  });
+  const picked = list?.lines.filter((line) => line.pickedAt).length ?? 0;
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <DialogContent className="sm:max-w-3xl">
+      <DialogHeader>
+        <DialogTitle>Pick list{list && ` · ${list.orderNumber}`}</DialogTitle>
+        <DialogDescription>{list ? `Amazon order ${list.externalOrderId} · Warehouse: ${list.warehouse}` : "Loading the reserved lines…"}</DialogDescription>
+      </DialogHeader>
+      {query.isError ? <div role="alert">{query.error.message} <button className="underline" onClick={() => query.refetch()}>Refresh</button></div> : list && <>
+        <p className="text-sm">{picked} of {list.lines.length} lines picked. Confirm the quantity physically picked for each line.</p>
+        <div className="overflow-x-auto"><Table head={["Line / item", "Catalogue / Amazon SKU", "Required", "Pick confirmation"]}>
+          {list.lines.map((line) => <tr key={line.lineNo} className="border-b border-border/60">
+            <td className="px-3 py-2">{line.lineNo}. {line.name}</td>
+            <td className="px-3 py-2">{line.sku ?? "—"}<div className="text-xs text-muted-foreground">{line.marketplaceSku}</div></td>
+            <td className="px-3 py-2">{line.quantity}</td>
+            <td className="px-3 py-2">{line.pickedAt ? <span title={`Picked by ${line.pickedBy}`}>Picked · {new Date(line.pickedAt).toLocaleTimeString()}</span> : canWrite && !list.packedAt ?
+              <div className="flex gap-2"><input type="number" min={1} max={line.quantity} step={1} placeholder="Qty"
+                aria-label={`Picked quantity for line ${line.lineNo}`} className="w-16 rounded border p-1" value={counts[line.lineNo] ?? ""}
+                onChange={(e) => setCounts((prev) => ({ ...prev, [line.lineNo]: e.target.value }))} />
+                <button className="text-primary underline disabled:opacity-50" disabled={confirm.isPending || Number(counts[line.lineNo]) !== line.quantity}
+                  onClick={() => confirm.mutate({ action: "pick", reservedAt: list.reservedAt, lineNo: line.lineNo, quantity: Number(counts[line.lineNo]) })}>Confirm pick</button>
+              </div> : "Not picked"}</td>
+          </tr>)}
+        </Table></div>
+        {list.packedAt ? <p className="text-sm">Packed on {new Date(list.packedAt).toLocaleString()} · Not dispatched.</p> : canWrite &&
+          <button className="justify-self-end rounded bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
+            disabled={confirm.isPending || !list.lines.length || picked !== list.lines.length}
+            onClick={() => confirm.mutate({ action: "pack", reservedAt: list.reservedAt })}>Confirm parcel is packed</button>}
+        {confirm.isError && <p className="text-sm text-destructive" role="alert">{confirm.error.message}</p>}
+        {canWrite && list.packedAt && <fieldset disabled={dispatch.isPending} className="grid gap-2 rounded border p-3 text-sm">
+          <legend className="px-1 font-medium">Warehouse dispatch</legend>
+          <label>Courier <input className="w-full rounded border p-2" maxLength={100} value={courier} onChange={(e) => setCourier(e.target.value)} /></label>
+          <label>AWB / tracking number <input className="w-full rounded border p-2" maxLength={100} value={awb} onChange={(e) => setAwb(e.target.value)} /></label>
+          <label><input type="checkbox" checked={independent} onChange={(e) => setIndependent(e.target.checked)} /> Queue tracking for Amazon when live sending is enabled. I confirm this is not Easy Ship, Buy Shipping or Ship+.</label>
+          {independent && <label>Amazon carrier code (use Other only for an unlisted carrier)
+            <input className="w-full rounded border p-2" maxLength={100} value={carrierCode} onChange={(e) => setCarrierCode(e.target.value)} /></label>}
+          <label><input type="checkbox" checked={handoff} onChange={(e) => setHandoff(e.target.checked)} /> I confirm the packed goods are leaving this warehouse.</label>
+          <button disabled={!handoff || !courier.trim() || !awb.trim() || (independent && !carrierCode.trim()) || dispatch.isPending}
+            className="justify-self-end rounded bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50" onClick={() => dispatch.mutate()}>
+            Save dispatch note &amp; deduct stock
+          </button>
+          {dispatch.isError && <p className="text-destructive" role="alert">{dispatch.error.message}</p>}
+        </fieldset>}
+      </>}
+    </DialogContent>
+  </Dialog>;
+}
+
 function SignoffApproveModal({
   order,
   stockByProduct,
@@ -1644,7 +1893,7 @@ function SignoffApproveModal({
   const checkMap = useMemo(() => {
     const map = new Map<string, { available: number; onHand: number; reservedByOthers: number }>();
     for (const c of stockCheckQ.data?.lineChecks ?? []) {
-      map.set(c.product_id, c);
+      map.set(c.productId, c);
     }
     return map;
   }, [stockCheckQ.data]);

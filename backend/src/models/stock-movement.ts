@@ -112,8 +112,9 @@ export async function get(id: string) {
   return item ? normalize(item) : null;
 }
 
-export async function create(data: Partial<StockMovement> & { clientId: string; direction: "in" | "out"; itemName: string; quantity: number }) {
-  const id = uuid(); const now = db.nowISO();
+type MovementInput = Partial<StockMovement> & { clientId: string; direction: "in" | "out"; itemName: string; quantity: number };
+
+export function buildMovement(data: MovementInput, id: string, now: string) {
   const item: StockMovement = {
     pk: `STOCK_MOVEMENT#${id}`, sk: `STOCK_MOVEMENT#${id}`,
     gsi1pk: `CLIENT#${data.clientId}`, gsi1sk: `StockMovement#${now}`,
@@ -152,6 +153,11 @@ export async function create(data: Partial<StockMovement> & { clientId: string; 
     customerName: data.customerName || null,
     createdAt: now, updatedAt: now,
   };
+  return item;
+}
+
+export async function create(data: MovementInput) {
+  const item = buildMovement(data, uuid(), db.nowISO());
   await db.putItem(item);
   return item;
 }
