@@ -173,6 +173,23 @@ export const config = {
 
   appUrl: process.env.APP_URL || "http://localhost:3000",
 
+  // ── Command Centre (WhizUnik Hub workflow simplification) ─────────────────
+  // New dashboard is enabled by default in development; production must opt in
+  // with COMMAND_CENTRE_ENABLED=true so the legacy dashboard stays available
+  // until the new flow has passed testing.
+  commandCentre: {
+    enabled: process.env.COMMAND_CENTRE_ENABLED
+      ? process.env.COMMAND_CENTRE_ENABLED === "true"
+      : !isProduction,
+    cacheTtlMs: Math.max(0, parseInt(process.env.COMMAND_CENTRE_CACHE_TTL_MS || "20000", 10) || 0),
+    maxInvoiceItems: parseInt(process.env.COMMAND_CENTRE_MAX_INVOICES || "1000", 10),
+    maxPurchaseInvoiceItems: parseInt(process.env.COMMAND_CENTRE_MAX_PURCHASE_INVOICES || "1000", 10),
+    maxProductItems: parseInt(process.env.COMMAND_CENTRE_MAX_PRODUCTS || "500", 10),
+    maxStockMovementItems: parseInt(process.env.COMMAND_CENTRE_MAX_STOCK_MOVEMENTS || "2000", 10),
+    maxTaskItems: parseInt(process.env.COMMAND_CENTRE_MAX_TASKS || "500", 10),
+    maxActions: parseInt(process.env.COMMAND_CENTRE_MAX_ACTIONS || "50", 10),
+  },
+
   // ── Amazon Selling Partner API (SP-API) / LWA ─────────────────────────────
   amazon: {
     clientId: process.env.AMAZON_CLIENT_ID || "",

@@ -1665,7 +1665,7 @@ function SOModal({
           {!stockCheckQ.data.sufficient && (
             <span className="text-[11px] font-mono">
               {stockCheckQ.data.shortLines
-                .map((s) => `${s.name}: short by ${s.required - s.available}`)
+                .map((s: any) => `${s.name}: short by ${s.required - s.available}`)
                 .join("; ")}
             </span>
           )}

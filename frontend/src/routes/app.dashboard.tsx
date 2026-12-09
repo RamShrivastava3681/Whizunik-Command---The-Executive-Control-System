@@ -27,13 +27,25 @@ import {
 import { useCommandData, num, pick } from "@/components/command-overview/useCommandData";
 import { fmtCompact, fmtFull } from "@/components/command-overview/cards";
 import { PriorityTable } from "@/components/command-overview/PriorityTable";
+import { CommandCentrePage } from "@/components/command-centre/CommandCentrePage";
 import React, { useState } from "react";
 
+// New Command Centre is the default in development; production opts in with
+// VITE_COMMAND_CENTRE_ENABLED=true. The legacy dashboard stays fully available
+// behind the same flag for a safe rollout.
+const COMMAND_CENTRE_ENABLED = import.meta.env.VITE_COMMAND_CENTRE_ENABLED
+  ? import.meta.env.VITE_COMMAND_CENTRE_ENABLED === "true"
+  : import.meta.env.DEV;
+
 export const Route = createFileRoute("/app/dashboard")({
-  component: Dashboard,
+  component: DashboardRoute,
 });
 
-function Dashboard() {
+function DashboardRoute() {
+  return COMMAND_CENTRE_ENABLED ? <CommandCentrePage /> : <LegacyDashboard />;
+}
+
+function LegacyDashboard() {
   const { user, isAdmin, isSuperAdmin, isTreasury, isOperations, isSalesRep, isChecker } = useAuth();
   const admin = isAdmin || isSuperAdmin;
   const canFinance = admin || isTreasury || isOperations;

@@ -20,6 +20,7 @@ import {
   FileCheck,
 } from "lucide-react";
 import api from "@/lib/api-client";
+import { taskTarget } from "@/lib/workflow-target";
 import { useAuth } from "@/lib/auth-context";
 import {
   PageHeader,
@@ -93,100 +94,6 @@ const PRIORITY_TONE: Record<string, string> = {
   low: "bg-muted/40 text-muted-foreground border-border",
 };
 
-/**
- * Where does the NEXT STEP of this task live? Used by the Open Task button.
- * Returns { to, search } for page links, or { modal, id } to open a popup
- * modal instead of navigating. The link targets the page where the required
- * action is performed — and when that action is "create the next document",
- * the page is opened in create mode pre-filled from this task's document
- * (e.g. a sales order's "Create tax invoice" task opens the sales-invoice
- * creation form with the SO selected), not just the current document's list.
- */
-function linkedDocId(t: Task, type: string): string | null {
-  const found = (t.linked_docs ?? []).find((d) => d.type === type);
-  return found?.id ?? null;
-}
-
-type TaskTarget = {
-  to?: string;
-  search?: Record<string, string>;
-  modal?: "tally_create_confirm" | "record_irn_ewb";
-  id?: string;
-};
-
-function taskTarget(t: Task): TaskTarget {
-  const stage = (t.stage ?? "").toLowerCase();
-  const id = t.doc_id;
-  switch (t.doc_type) {
-    case "sales_order":
-      // Finance stages on a sales order create the NEXT document from it.
-      if (stage === "create_invoice") return { to: "/app/invoices", search: { createFromSo: id } };
-      if (stage === "create_proforma")
-        return { to: "/app/proformas", search: { createFromSo: id, side: "sales" } };
-      // Every other sales-order stage is performed on the sales order itself
-      // (checker approval, customer acceptance, stock check, dispatch prep).
-      return { to: "/app/sales-orders", search: { soId: id } };
-    case "sales_invoice":
-      if (stage === "tally_create_invoice") return { modal: "tally_create_confirm", id };
-      if (stage === "record_irn_ewb") return { modal: "record_irn_ewb", id };
-      if (stage === "record_irn") return { to: "/app/invoices", search: { irnFor: id } };
-      if (stage === "record_utr" || stage === "await_payment")
-        return { to: "/app/invoices", search: { utrFor: id } };
-      if (stage === "prepare_dispatch" || stage === "confirm_dispatch")
-        return { to: "/app/dispatches", search: { createFromInvoice: id } };
-      // Checker approval / issue / payment stages act on the invoice itself.
-      return { to: "/app/invoices", search: { view: id } };
-    case "proforma":
-      // Open the proforma itself (view/edit) instead of the bare list.
-      return { to: "/app/proformas", search: { pfId: id } };
-    case "purchase_order":
-      // Create-proforma from a PO opens the purchase-proforma form with the
-      // PO already linked (mirrors the sales-order create_proforma flow).
-      if (stage === "create_proforma")
-        return { to: "/app/proformas", search: { createFromPo: id, side: "purchase" } };
-      // After approval the next steps are downstream documents, not the PO.
-      // Carry the linked purchase proforma (if the backend attached it) so
-      // the invoice form opens with PO + proforma already linked.
-      if (stage === "record_supplier_invoice") {
-        const pfId = linkedDocId(t, "proforma");
-        return {
-          to: "/app/purchases",
-          search: pfId ? { createFromPo: id, createFromPf: pfId } : { createFromPo: id },
-        };
-      }
-      if (stage === "await_goods" || stage === "create_grn")
-        return { to: "/app/grn", search: { createFromPo: id } };
-      // Draft submission, checker approval and supplier follow-up all happen on
-      // the purchase order itself.
-      return { to: "/app/purchase-orders", search: { poId: id } };
-    case "purchase_invoice": {
-      if (stage === "await_goods" || stage === "create_grn")
-        return { to: "/app/grn", search: { createFromPo: linkedDocId(t, "purchase_order") ?? "" } };
-      // Verify / checker / payment stages re-open the same invoice so the
-      // proforma + PO links stay visible instead of a bare list.
-      const poId = linkedDocId(t, "purchase_order");
-      const pfId = linkedDocId(t, "proforma");
-      if (poId || pfId) {
-        const search: Record<string, string> = { openInvoice: id };
-        if (poId) search.createFromPo = poId;
-        if (pfId) search.createFromPf = pfId;
-        return { to: "/app/purchases", search };
-      }
-      return { to: "/app/purchases", search: { openInvoice: id } };
-    }
-    case "grn":
-      // Open the receipt itself so it can be confirmed / over-received.
-      return { to: "/app/grn", search: { grnId: id } };
-    case "dispatch":
-      // Open the dispatch itself (packing, EWB, confirm handoff).
-      return { to: "/app/dispatches", search: { dispatchId: id } };
-    case "payment":
-      return { to: "/app/queue" };
-    default:
-      return { to: "/app/dashboard" };
-  }
-}
-
 function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -215,6 +122,10 @@ export function TasksPage() {
   const [search, setSearch] = useState("");
   const [wfType, setWfType] = useState<string>("all");
   const [roleQueue, setRoleQueue] = useState<string>("all");
+  const [area, setArea] = useState<string>("all");
+  const [priority, setPriority] = useState<string>("all");
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   // Task-modals opened from the "Open Task" button.
   const [openModal, setOpenModal] = useState<{
     kind: "tally_create_confirm" | "record_irn_ewb";
@@ -225,6 +136,26 @@ export function TasksPage() {
     queryKey: ["workflow-tasks", "open"],
     queryFn: () => api.workflowTasks.list({ status: "open" }),
     refetchInterval: 60_000,
+  });
+
+  // Server-filtered page for the visible rows. The unfiltered `openQ` above is
+  // still used for tab counts / queue options but never rendered as a list.
+  const pagedQ = useQuery({
+    queryKey: ["workflow-tasks", "paged", filter, area, priority, search, wfType, roleQueue, page],
+    queryFn: () =>
+      api.workflowTasks.listPaged({
+        status: filter === "completed" ? "done" : "open",
+        area: area === "all" ? undefined : area,
+        priority: priority === "all" ? undefined : priority,
+        q: search.trim() || undefined,
+        filter: filter === "completed" || filter === "pending" ? undefined : filter,
+        wfType: wfType === "all" ? undefined : wfType,
+        roleQueue: roleQueue === "all" ? undefined : roleQueue,
+        page,
+        pageSize,
+      }),
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
   });
 
   // Completed tasks load only when that filter is active.
@@ -274,58 +205,31 @@ export function TasksPage() {
     } as Record<FilterKey, number>;
   }, [allTasks, doneTasks, myEmail, user?.id]);
 
-  const filtered = useMemo(() => {
-    const today = todayYMD();
-    let list = filter === "completed" ? doneTasks : allTasks;
-    if (filter === "mine") {
-      list = list.filter((t) => t.assigned_user === myEmail || t.assigned_user === user?.id);
-    } else if (filter === "due_today") {
-      list = list.filter((t) => (t.due_date ?? "").slice(0, 10) === today);
-    } else if (filter === "overdue") {
-      list = list.filter((t) => t.overdue || ((t.due_date ?? "") && (t.due_date ?? "") < today));
-    } else if (filter === "rejected") {
-      list = list.filter(
-        (t) =>
-          t.doc_status === "rejected" ||
-          (t.latest_update ?? "").toLowerCase().includes("reject") ||
-          (t.stage === "stock_check" && (t.latest_update ?? "").toLowerCase().includes("re-check")),
-      );
-    }
-    if (wfType !== "all") list = list.filter((t) => t.workflow_type === wfType);
-    if (roleQueue !== "all") list = list.filter((t) => t.owner_role === roleQueue);
-    const s = search.trim().toLowerCase();
-    if (s) {
-      list = list.filter(
-        (t) =>
-          (t.doc_number ?? "").toLowerCase().includes(s) ||
-          (t.counterparty ?? "").toLowerCase().includes(s) ||
-          t.required_action.toLowerCase().includes(s) ||
-          (t.latest_update ?? "").toLowerCase().includes(s),
-      );
-    }
-    return list;
-  }, [filter, allTasks, doneTasks, wfType, roleQueue, search, myEmail, user?.id]);
-
-  const isLoading = filter === "completed" ? doneQ.isLoading : openQ.isLoading;
+  const rows = (pagedQ.data?.items ?? []) as Task[];
+  const total = pagedQ.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const isLoading = pagedQ.isLoading && rows.length === 0;
+  const resetPage = () => setPage(1);
 
   return (
     <>
       <div>
         <PageHeader
-          eyebrow="Workflows"
-          title="Workflow Queue"
-          description="Every pending task across Sales, Purchase, Finance, Treasury, Warehouse and Dispatch — your tasks first."
+          eyebrow="Action Centre"
+          title="Action Centre"
+          description="One queue for every pending action across Sales, Procurement, Warehouse, Finance, Tally and Marketplace."
           icon={<ListTodo className="h-5 w-5" />}
           actions={
             <button
               onClick={() => {
+                pagedQ.refetch();
                 openQ.refetch();
                 if (filter === "completed") doneQ.refetch();
               }}
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:border-primary hover:text-primary"
             >
               <Loader2
-                className={openQ.isFetching ? "h-3.5 w-3.5 animate-spin" : "hidden h-3.5 w-3.5"}
+                className={pagedQ.isFetching ? "h-3.5 w-3.5 animate-spin" : "hidden h-3.5 w-3.5"}
               />
               Refresh
             </button>
@@ -342,7 +246,10 @@ export function TasksPage() {
               return (
                 <button
                   key={f.key}
-                  onClick={() => setFilter(f.key)}
+                  onClick={() => {
+                    setFilter(f.key);
+                    resetPage();
+                  }}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? "border-primary bg-primary/10 text-primary"
@@ -364,8 +271,42 @@ export function TasksPage() {
 
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <select
+                value={area}
+                onChange={(e) => {
+                  setArea(e.target.value);
+                  resetPage();
+                }}
+                className="rounded-md border border-border bg-card px-2 py-1.5 text-xs"
+              >
+                <option value="all">All areas</option>
+                {["Sales", "Procurement", "Warehouse", "Finance", "Tally", "Marketplace"].map(
+                  (a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ),
+                )}
+              </select>
+              <select
+                value={priority}
+                onChange={(e) => {
+                  setPriority(e.target.value);
+                  resetPage();
+                }}
+                className="rounded-md border border-border bg-card px-2 py-1.5 text-xs"
+              >
+                <option value="all">All priorities</option>
+                <option value="critical">Critical</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="normal">Normal</option>
+              </select>
+              <select
                 value={wfType}
-                onChange={(e) => setWfType(e.target.value)}
+                onChange={(e) => {
+                  setWfType(e.target.value);
+                  resetPage();
+                }}
                 className="rounded-md border border-border bg-card px-2 py-1.5 text-xs"
               >
                 <option value="all">All workflows</option>
@@ -377,7 +318,10 @@ export function TasksPage() {
               </select>
               <select
                 value={roleQueue}
-                onChange={(e) => setRoleQueue(e.target.value)}
+                onChange={(e) => {
+                  setRoleQueue(e.target.value);
+                  resetPage();
+                }}
                 className="rounded-md border border-border bg-card px-2 py-1.5 text-xs"
               >
                 <option value="all">All queues</option>
@@ -391,7 +335,10 @@ export function TasksPage() {
                 <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    resetPage();
+                  }}
                   placeholder="Search doc no., customer, action…"
                   className="w-72 max-w-full rounded-md border border-border bg-card py-2 pl-8 pr-3 text-sm outline-none focus:border-primary"
                 />
@@ -406,7 +353,7 @@ export function TasksPage() {
                 <Loader2 className="h-4 w-4 animate-spin" /> Loading queue…
               </div>
             </Card>
-          ) : filtered.length === 0 ? (
+          ) : rows.length === 0 ? (
             <Card>
               <EmptyState
                 icon={<CheckCheck className="h-8 w-8" />}
@@ -419,16 +366,43 @@ export function TasksPage() {
               />
             </Card>
           ) : (
-            <div className="space-y-2">
-              {filtered.map((t) => (
-                <TaskRow
-                  key={t.id}
-                  task={t}
-                  done={filter === "completed"}
-                  onOpenModal={setOpenModal}
-                />
-              ))}
-            </div>
+            <>
+              <div className="space-y-2">
+                {rows.map((t) => (
+                  <TaskRow
+                    key={t.id}
+                    task={t}
+                    done={filter === "completed"}
+                    onOpenModal={setOpenModal}
+                  />
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
+                <span>
+                  Showing {total === 0 ? 0 : (page - 1) * pageSize + 1}–
+                  {Math.min(page * pageSize, total)} of {total}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page <= 1}
+                    className="rounded-md border border-border px-3 py-1.5 font-medium disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <span>
+                    Page {page} of {totalPages}
+                  </span>
+                  <button
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={page >= totalPages}
+                    className="rounded-md border border-border px-3 py-1.5 font-medium disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            </>
           )}
         </div>
       </div>

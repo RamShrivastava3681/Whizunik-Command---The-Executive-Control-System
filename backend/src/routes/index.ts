@@ -156,6 +156,11 @@ import {
   assertSOStockAvailable,
 } from "../services/stock-availability.js";
 import { debitedQty, checkAndAlertLowStock, debitSalesOrder } from "../services/dispatch-stock.js";
+import {
+  areaForTask,
+  getCommandSummary,
+  type CommandArea,
+} from "../services/command-summary.service.js";
 import * as MarketplaceAllocation from "../models/marketplace-allocation.js";
 import * as DebtorTerm from "../models/debtor-payment-term.js";
 import * as WorkflowTask from "../models/workflow-task.js";
@@ -1656,6 +1661,42 @@ router.delete("/debtors/:id/payment-terms/:termId", authMiddleware, async (req, 
   }
 });
 
+// ===================== COMMAND CENTRE (WH-TECH-05) =====================
+// One bounded read for the role-aware Command Centre dashboard. The legacy
+// /dashboard endpoint remains available behind the feature flag.
+const COMMAND_AREAS: CommandArea[] = [
+  "Sales",
+  "Procurement",
+  "Warehouse",
+  "Finance",
+  "Tally",
+  "Marketplace",
+];
+
+router.get("/command-summary", authMiddleware, async (req, res) => {
+  try {
+    if (!config.commandCentre.enabled) {
+      return res.status(404).json({ error: "Command Centre is not enabled" });
+    }
+    const areaParam = String(req.query.area ?? "");
+    const area = COMMAND_AREAS.includes(areaParam as CommandArea)
+      ? (areaParam as CommandArea)
+      : undefined;
+    const parsedLimit = parseInt(String(req.query.limit ?? "10"), 10);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 50) : 10;
+    const summary = await getCommandSummary({
+      clientId: effectiveListScope(req),
+      roles: req.user!.roles ?? [],
+      tallyClientId: effectiveListScope(req) ?? req.user!.userId,
+      limit,
+      area,
+    });
+    res.json(summary);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ===================== WORKFLOW ENGINE (PDF-3) =====================
 // Unified tasks, per-document timelines, payment receipts, notifications.
 
@@ -1668,15 +1709,78 @@ router.get("/workflow-tasks", authMiddleware, async (req, res) => {
       req.query.status === "done"
         ? await WorkflowTask.listRecentDone(100, scopeAll ? undefined : effectiveListScope(req))
         : await WorkflowTask.listOpen(scopeAll ? undefined : effectiveListScope(req));
-    const withOverdue = tasks.map((t) => ({ ...t, overdue: WorkflowTask.isOverdue(t) }));
     // Personal queue first (assigned to me), then role queue, then rest.
     const me = req.user!.email;
     const roleOf = (req.user!.roles ?? []) as string[];
     const rank = (t: any) =>
       t.assignedUser === me || t.assignedUser === req.user!.userId ? 0
       : roleOf.includes(t.ownerRole) || t.ownerRole === "sales" && roleOf.includes("client") ? 1 : 2;
-    withOverdue.sort((a: any, b: any) => rank(a) - rank(b) || String(b.createdAt).localeCompare(String(a.createdAt)));
-    res.json(withOverdue);
+    let rows = tasks.map((t) => ({ ...t, overdue: WorkflowTask.isOverdue(t) }));
+    rows.sort((a: any, b: any) => rank(a) - rank(b) || String(b.createdAt).localeCompare(String(a.createdAt)));
+
+    // Optional server-side filters for the Action Centre (kept backward
+    // compatible: without `paged=true` the endpoint still returns an array).
+    const area = String(req.query.area ?? "") as CommandArea;
+    if (COMMAND_AREAS.includes(area)) {
+      rows = rows.filter((t) => areaForTask(t as any) === area);
+    }
+    const priority = String(req.query.priority ?? "").toLowerCase();
+    if (priority) {
+      const map: Record<string, string> = {
+        critical: "urgent",
+        high: "high",
+        medium: "normal",
+        normal: "low",
+        urgent: "urgent",
+        low: "low",
+      };
+      const wanted = map[priority] ?? priority;
+      rows = rows.filter((t) => String(t.priority) === wanted);
+    }
+    const q = String(req.query.q ?? "").trim().toLowerCase();
+    if (q) {
+      rows = rows.filter((t) =>
+        [t.docNumber, t.counterparty, t.requiredAction, t.stage, t.ownerRole]
+          .some((v) => String(v ?? "").toLowerCase().includes(q)),
+      );
+    }
+    const wfType = String(req.query.wfType ?? "");
+    if (wfType) rows = rows.filter((t) => t.workflowType === wfType);
+    const roleQueue = String(req.query.roleQueue ?? "");
+    if (roleQueue) rows = rows.filter((t) => t.ownerRole === roleQueue);
+
+    const filterKey = String(req.query.filter ?? "");
+    const today = db.todayDate();
+    if (filterKey === "mine") {
+      rows = rows.filter((t) => t.assignedUser === me || t.assignedUser === req.user!.userId);
+    } else if (filterKey === "due_today") {
+      rows = rows.filter((t) => String(t.dueDate ?? "").slice(0, 10) === today);
+    } else if (filterKey === "overdue") {
+      rows = rows.filter(
+        (t) => t.overdue || (Boolean(t.dueDate) && String(t.dueDate) < today),
+      );
+    } else if (filterKey === "rejected") {
+      rows = rows.filter(
+        (t) =>
+          t.docStatus === "rejected" ||
+          String(t.latestUpdate ?? "").toLowerCase().includes("reject") ||
+          (t.stage === "stock_check" &&
+            String(t.latestUpdate ?? "").toLowerCase().includes("re-check")),
+      );
+    }
+
+    if (req.query.paged === "true") {
+      const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10) || 1);
+      const pageSize = Math.min(100, Math.max(1, parseInt(String(req.query.pageSize ?? "25"), 10) || 25));
+      const total = rows.length;
+      return res.json({
+        items: rows.slice((page - 1) * pageSize, page * pageSize),
+        total,
+        page,
+        pageSize,
+      });
+    }
+    res.json(rows);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

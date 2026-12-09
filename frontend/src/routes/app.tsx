@@ -93,7 +93,7 @@ function buildNavSections(roles: string[]): NavSection[] {
   // Dashboard — single link, always present
   const dashboardSection: NavSection = {
     type: "single",
-    label: "Dashboard",
+    label: "Command Centre",
     icon: LayoutDashboard,
     to: "/app/dashboard",
   };
@@ -101,9 +101,18 @@ function buildNavSections(roles: string[]): NavSection[] {
   // My Queue — the unified workflow queue (PDF-3 §7); every staff role has one
   const myQueueSection: NavSection = {
     type: "single",
-    label: "My Queue",
+    label: "Action Centre",
     icon: ListTodo,
     to: "/app/tasks",
+  };
+
+  // Marketplace exceptions - top-level so failed imports/orders are one click
+  // away instead of being buried inside the Marketplace Hub group.
+  const exceptionsSection: NavSection = {
+    type: "single",
+    label: "Exceptions",
+    icon: AlertTriangle,
+    to: "/app/amazon-exceptions",
   };
 
   // Checker — visible to checker + admin
@@ -247,7 +256,6 @@ function buildNavSections(roles: string[]): NavSection[] {
       { to: "/app/amazon-order-import", label: "Order Import", icon: ShoppingBag },
       { to: "/app/amazon-sku-mappings", label: "SKU Mappings", icon: Tag },
       { to: "/app/amazon-returns-settlement", label: "Returns & Settlements", icon: RotateCcw },
-      { to: "/app/amazon-exceptions", label: "Exceptions", icon: AlertTriangle },
       { to: "/app/marketplace", label: "Multi-Channel PoC", icon: Store },
     ],
   };
@@ -257,6 +265,7 @@ function buildNavSections(roles: string[]): NavSection[] {
   const sections = [
     dashboardSection,
     myQueueSection,
+    exceptionsSection,
     workspaceSection,
     checkerSection,
     financeSection,
@@ -583,7 +592,7 @@ function AppLayout() {
   // and the checker-owned slice drives the Checker badge.
   const showBadges = navSections.some((s) =>
     s.type === "single"
-      ? s.label === "Checker" || s.label === "My Queue"
+      ? s.label === "Checker" || s.label === "Action Centre"
       : false,
   );
   const openTasksQ = useQuery({

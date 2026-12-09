@@ -880,7 +880,8 @@ const api = {
       addStock: (sku: string, quantity: number) => post("/stock", { sku, quantity }),
       receiveInvoice: (orderNo: string) => post(`${order(orderNo)}/invoice`),
       markPacked: (orderNo: string) => post(`${order(orderNo)}/pack`),
-      confirmDispatch: (orderNo: string, body: any = {}) => post(`${order(orderNo)}/dispatch`, body),
+      confirmDispatch: (orderNo: string, body: any = {}) =>
+        post(`${order(orderNo)}/dispatch`, body),
       markDelivered: (orderNo: string) => post(`${order(orderNo)}/deliver`),
       createReturn: (amazonOrderId?: string) => post("/returns", { amazonOrderId }),
       createDamagedReturn: (amazonOrderId?: string) => post("/returns/damaged", { amazonOrderId }),
@@ -917,8 +918,7 @@ const api = {
       api
         .get<any>(`/flipkart/orders${clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""}`)
         .then(camelizeResponse),
-    get: (orderId: string) =>
-      api.get<any>(`/flipkart/orders/${orderId}`).then(camelizeResponse),
+    get: (orderId: string) => api.get<any>(`/flipkart/orders/${orderId}`).then(camelizeResponse),
   },
   flipkartInventory: {
     list: (clientId?: string, params?: { limit?: number; startKey?: string }) => {
@@ -932,7 +932,9 @@ const api = {
     },
     aggregate: (clientId?: string) =>
       api
-        .get<any>(`/flipkart/inventory/aggregate${clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""}`)
+        .get<any>(
+          `/flipkart/inventory/aggregate${clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""}`,
+        )
         .then(camelizeResponse),
   },
   flipkartListings: {
@@ -947,7 +949,9 @@ const api = {
     },
     aggregate: (clientId?: string) =>
       api
-        .get<any>(`/flipkart/listings/aggregate${clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""}`)
+        .get<any>(
+          `/flipkart/listings/aggregate${clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""}`,
+        )
         .then(camelizeResponse),
   },
   flipkartReturns: {
@@ -959,23 +963,26 @@ const api = {
   flipkartSync: {
     status: (clientId?: string) =>
       api
-        .get<any>(`/flipkart/sync-status${clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""}`)
+        .get<any>(
+          `/flipkart/sync-status${clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""}`,
+        )
         .then(camelizeResponse),
     applicationStatus: (clientId?: string) =>
       api
-        .get<any>(`/flipkart/application-status${clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""}`)
+        .get<any>(
+          `/flipkart/application-status${clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""}`,
+        )
         .then(camelizeResponse),
-    trigger: (data: any = {}) =>
-      api.post<any>("/flipkart/sync", data).then(camelizeResponse),
-    seedDemo: () =>
-      api.post<any>("/flipkart/demo-seed", {}).then(camelizeResponse),
+    trigger: (data: any = {}) => api.post<any>("/flipkart/sync", data).then(camelizeResponse),
+    seedDemo: () => api.post<any>("/flipkart/demo-seed", {}).then(camelizeResponse),
   },
 
   // Shopify / AJIO — shared channel dashboard (real data only, from each channel's API)
   channels: {
     dashboard: (channel: "shopify" | "ajio") =>
       api.get<any>(`/channels/${channel}/dashboard`).then(camelizeResponse),
-    sync: (channel: "shopify" | "ajio") => api.post<any>(`/channels/${channel}/sync`, {}).then(camelizeResponse),
+    sync: (channel: "shopify" | "ajio") =>
+      api.post<any>(`/channels/${channel}/sync`, {}).then(camelizeResponse),
   },
 
   // Myntra Seller API V4 integration (real data only: Myntra pushes + our calls)
@@ -985,18 +992,28 @@ const api = {
     returns: () => api.get<any>("/myntra/returns").then(camelizeResponse),
     inventory: () => api.get<any>("/myntra/inventory").then(camelizeResponse),
     events: () => api.get<any>("/myntra/events").then(camelizeResponse),
-    pushInventory: (entries: { sku: string; storeCode: string; quantity: number; processingSla: number }[]) =>
-      api.post<any>("/myntra/inventory/push", { entries }).then(camelizeResponse),
-    searchInventory: (skus: string[]) => api.post<any>("/myntra/inventory/search", { skus }).then(camelizeResponse),
-    acceptOrder: (id: string) => api.post<any>(`/myntra/orders/${encodeURIComponent(id)}/accept`, {}).then(camelizeResponse),
+    pushInventory: (
+      entries: { sku: string; storeCode: string; quantity: number; processingSla: number }[],
+    ) => api.post<any>("/myntra/inventory/push", { entries }).then(camelizeResponse),
+    searchInventory: (skus: string[]) =>
+      api.post<any>("/myntra/inventory/search", { skus }).then(camelizeResponse),
+    acceptOrder: (id: string) =>
+      api.post<any>(`/myntra/orders/${encodeURIComponent(id)}/accept`, {}).then(camelizeResponse),
     rejectOrder: (id: string, reasonId: number) =>
-      api.post<any>(`/myntra/orders/${encodeURIComponent(id)}/reject`, { reasonId }).then(camelizeResponse),
+      api
+        .post<any>(`/myntra/orders/${encodeURIComponent(id)}/reject`, { reasonId })
+        .then(camelizeResponse),
     readyToDispatch: (id: string) =>
-      api.post<any>(`/myntra/orders/${encodeURIComponent(id)}/ready-to-dispatch`, {}).then(camelizeResponse),
-    refreshOrder: (id: string) => api.post<any>(`/myntra/orders/${encodeURIComponent(id)}/refresh`, {}).then(camelizeResponse),
+      api
+        .post<any>(`/myntra/orders/${encodeURIComponent(id)}/ready-to-dispatch`, {})
+        .then(camelizeResponse),
+    refreshOrder: (id: string) =>
+      api.post<any>(`/myntra/orders/${encodeURIComponent(id)}/refresh`, {}).then(camelizeResponse),
     // Invoice / shipping label PDFs from Myntra (available after Ready To Dispatch).
     downloadDocument: async (id: string, kind: "invoice" | "shipping-label") => {
-      const res = await fetch(`${API_URL}/myntra/orders/${encodeURIComponent(id)}/${kind}`, { credentials: "include" });
+      const res = await fetch(`${API_URL}/myntra/orders/${encodeURIComponent(id)}/${kind}`, {
+        credentials: "include",
+      });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error((err as any).error || `Could not download the ${kind.replace("-", " ")}`);
@@ -1026,6 +1043,22 @@ const api = {
     },
     forDoc: (docType: string, docId: string) =>
       api.get<any[]>(`/workflow-tasks/doc/${docType}/${docId}`),
+    // Server-filtered + paginated Action Centre rows.
+    listPaged: (opts: {
+      scope?: "all";
+      status?: "open" | "done";
+      area?: string;
+      priority?: string;
+      q?: string;
+      filter?: string;
+      wfType?: string;
+      roleQueue?: string;
+      page?: number;
+      pageSize?: number;
+    }) =>
+      api.get<{ items: any[]; total: number; page: number; pageSize: number }>(
+        `/workflow-tasks${toQuery({ ...opts, paged: true })}`,
+      ),
   },
 
   timeline: {
@@ -1265,6 +1298,12 @@ const api = {
 
   // Dashboard
   dashboard: () => api.get<any>("/dashboard"),
+
+  // Command Centre (WH-TECH-05) — one bounded dashboard read.
+  commandSummary: {
+    get: (opts?: { area?: string; limit?: number }) =>
+      api.get<any>(`/command-summary${toQuery(opts)}`).then(camelizeResponse),
+  },
 
   // Forecast
   forecast: () => api.get<any>("/forecast"),
