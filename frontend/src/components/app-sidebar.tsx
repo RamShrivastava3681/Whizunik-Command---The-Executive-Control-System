@@ -129,7 +129,7 @@ export function AppSidebar({
   const isActive = (to: string) =>
     activeAreaTo ? activeAreaTo === to : pathname === to || pathname.startsWith(to + "/");
 
-  // In 5-area mode (activeAreaTo provided), preserve the exact 5-item order in one group.
+  // In hub-area mode (activeAreaTo provided), preserve the exact area order in one group.
   const grouped = useMemo(() => {
     if (activeAreaTo) {
       return [{ title: "PRIMARY", sections: navSections }];

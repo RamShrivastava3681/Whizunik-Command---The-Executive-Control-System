@@ -10,9 +10,9 @@ type Props = {
 };
 
 /**
- * Secondary sub-module bar rendered inside Sell, Buy, Move, Control, and
- * non-overview Command Centre pages. Keeps the primary sidebar strictly at 5
- * items while giving 1-click access to every sub-module without duplicates.
+ * Secondary sub-module bar rendered inside Sell, Buy, Move, Control, Factory,
+ * and non-overview Command Centre pages. Keeps the primary sidebar strictly at
+ * 6 items while giving 1-click access to every sub-module without duplicates.
  */
 export function AreaSubNav({ area, pathname, roles, viewSearch = {} }: Props) {
   // Command Centre home (/app/dashboard) stays distraction-free without a sub-nav bar.

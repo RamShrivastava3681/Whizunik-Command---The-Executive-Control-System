@@ -4,10 +4,11 @@ import {
   ShoppingCart,
   Truck,
   SlidersHorizontal,
+  Factory,
   type LucideIcon,
 } from "lucide-react";
 
-export type HubAreaId = "command" | "sell" | "buy" | "move" | "control";
+export type HubAreaId = "command" | "sell" | "buy" | "move" | "control" | "make";
 
 export interface HubSubLink {
   label: string;
@@ -21,7 +22,7 @@ export interface HubAreaConfig {
   label: string;
   icon: LucideIcon;
   to: string;
-  /** Route prefixes owned by this area (used to keep the 5-item sidebar active). */
+  /** Route prefixes owned by this area (used to keep the sidebar active item highlighted). */
   matchPrefixes: string[];
 }
 
@@ -128,6 +129,22 @@ export const HUB_AREAS: HubAreaConfig[] = [
       "/app/guided-workflow",
     ],
   },
+  {
+    id: "make",
+    label: "Factory",
+    icon: Factory,
+    to: "/app/manufacturing",
+    matchPrefixes: [
+      "/app/manufacturing",
+      "/app/work-orders",
+      "/app/boms",
+      "/app/work-centers",
+      "/app/routings",
+      "/app/material-issues",
+      "/app/production-receipts",
+      "/app/mrp-plan",
+    ],
+  },
 ];
 
 function roleFlags(roles: string[]) {
@@ -141,8 +158,7 @@ function roleFlags(roles: string[]) {
 }
 
 /**
- * Returns the subset of the 5 top-level areas visible to the current role.
- * Never returns more than 5 items.
+ * Returns the subset of areas visible to the current role.
  */
 export function buildFiveAreaNav(roles: string[]): HubAreaConfig[] {
   const { isAdmin, isChecker, isTreasury, isOperations, isSalesRep, isReportingManager } =
@@ -161,6 +177,8 @@ export function buildFiveAreaNav(roles: string[]): HubAreaConfig[] {
         return isOperations || isChecker;
       case "control":
         return isTreasury || isOperations || isChecker || isReportingManager;
+      case "make":
+        return isOperations || isAdmin;
       default:
         return false;
     }
@@ -169,7 +187,7 @@ export function buildFiveAreaNav(roles: string[]): HubAreaConfig[] {
 
 /**
  * Resolves the canonical active area for any pathname (so deep links and legacy
- * routes keep the 5-area sidebar accurately highlighted).
+ * routes keep the sidebar accurately highlighted).
  */
 export function activeAreaForPath(pathname: string): HubAreaConfig {
   // Unified document shell (/app/document/<docType>/<id>) belongs to the area
@@ -291,6 +309,18 @@ export function subLinksForArea(areaId: HubAreaId, roles: string[]): HubSubLink[
       items.push({ label: "Settings", to: "/app/settings" });
       return items;
     }
+
+    case "make":
+      return [
+        { label: "Overview", to: "/app/manufacturing" },
+        { label: "Work Orders", to: "/app/work-orders" },
+        { label: "Bill of Materials", to: "/app/boms" },
+        { label: "Work Centers", to: "/app/work-centers" },
+        { label: "Routings", to: "/app/routings" },
+        { label: "Material Issues", to: "/app/material-issues" },
+        { label: "Production Receipts", to: "/app/production-receipts" },
+        { label: "MRP Plan", to: "/app/mrp-plan" },
+      ];
 
     default:
       return [];
