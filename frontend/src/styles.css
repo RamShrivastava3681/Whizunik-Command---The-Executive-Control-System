@@ -120,23 +120,23 @@
   --accent: #006fcf;
   --accent-foreground: #ffffff;
 
-  /* States — blue for good/attention, restrained red only for critical */
-  --destructive: #c73a3f;
+  /* States — strict semantic colors: blue (primary/info), green (completed/healthy), amber (attention/pending), red (blocked/critical) */
+  --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
-  --warning: #1e4e79;
+  --warning: #b45309;
   --warning-foreground: #ffffff;
-  --success: #006fcf;
+  --success: #15803d;
   --success-foreground: #ffffff;
 
   /* ── Semantic data tones — Neutral UI + colourful data ──
      Business meaning at a glance. Applied to numbers, dots, badges,
      bars and trends only — card backgrounds stay neutral. */
-  --sem-success: #16a34a;   /* healthy / positive */
-  --sem-info: #2563eb;      /* funding, advances, open items */
-  --sem-attention: #d97706; /* upcoming, aging, pending */
-  --sem-caution: #ea580c;   /* collection risk, 31–60d */
-  --sem-critical: #dc2626;  /* 61+d overdue, defaults */
-  --sem-neutral: #64748b;   /* historical / inactive */
+  --sem-success: #15803d;   /* healthy / completed */
+  --sem-info: #0067c2;      /* primary / active / open items */
+  --sem-attention: #b45309; /* pending / attention / warning */
+  --sem-caution: #b45309;   /* consolidated with amber attention */
+  --sem-critical: #b91c1c;  /* blocked / critical overdue / failed */
+  --sem-neutral: #64748b;   /* historical / unavailable */
 
   /* Borders & inputs */
   --border: #dce5ee;

@@ -8,7 +8,7 @@ export function KpiCard({
   subtitle,
   value,
   icon,
-  color = "#6366f1",
+  color = "#0067c2",
   onClick,
   className,
 }: {

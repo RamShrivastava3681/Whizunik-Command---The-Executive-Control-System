@@ -37,6 +37,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AppTopbar, ThemeMenu } from "@/components/app-topbar";
+import { AreaSubNav } from "@/components/area-sub-nav";
+import { HUB_V2_ENABLED } from "@/lib/feature-flags";
+import {
+  activeAreaForPath,
+  buildFiveAreaNav,
+  landingRouteForArea,
+} from "@/lib/hub-navigation";
 
 export const Route = createFileRoute("/app")({
   component: AppLayout,
@@ -352,8 +359,15 @@ function AppLayout() {
     if (viewAsUserId) return;
 
     // Allowed pages per role
-    // Shared routes accessible to all logged-in users
-    const SHARED_ROUTES = ["/app/profile", "/app/workspace", "/app/settings"];
+    // Shared routes accessible to all logged-in users. `/app/document` is the
+    // unified document shell: any role that can reach a document from their own
+    // workbench must be able to open its full record.
+    const SHARED_ROUTES = [
+      "/app/profile",
+      "/app/workspace",
+      "/app/settings",
+      "/app/document",
+    ];
 
     // Sales routes
     const salesRoutes: string[] = [
@@ -561,7 +575,18 @@ function AppLayout() {
   // In view-as mode the sidebar mirrors the team member's own tabs (e.g. a
   // salesperson sees CRM / Leads, Debtors, Suppliers + their Workspace);
   // otherwise it reflects the signed-in user's roles.
-  const navSections = buildNavSections(effectiveRoles);
+  const fiveAreaNav = HUB_V2_ENABLED ? buildFiveAreaNav(effectiveRoles) : null;
+  const navSections: NavSection[] = fiveAreaNav
+    ? fiveAreaNav.map((a) => ({
+        type: "single" as const,
+        label: a.label,
+        icon: a.icon,
+        to: landingRouteForArea(a, effectiveRoles),
+      }))
+    : buildNavSections(effectiveRoles);
+
+  const activeArea = HUB_V2_ENABLED ? activeAreaForPath(pathname) : null;
+  const activeAreaTo = activeArea ? landingRouteForArea(activeArea, effectiveRoles) : undefined;
 
   // Current page label, shown in the top bar for orientation.
   const currentPage = (() => {
@@ -572,6 +597,7 @@ function AppLayout() {
       ["/app/note-preview/", "Credit / Debit note"],
     ];
     for (const [prefix, label] of DETAIL_LABELS) if (pathname.startsWith(prefix)) return label;
+    if (activeArea) return activeArea.label;
     for (const s of navSections) {
       if (s.type === "single" && (pathname === s.to || pathname.startsWith(s.to + "/")))
         return s.label;
@@ -630,6 +656,7 @@ function AppLayout() {
 
   // Icon for the current page pill (active nav item's icon, Home fallback).
   const pageIcon = (() => {
+    if (activeArea) return activeArea.icon;
     for (const s of navSections) {
       if (s.type === "single" && (pathname === s.to || pathname.startsWith(s.to + "/")))
         return s.icon;
@@ -668,6 +695,7 @@ function AppLayout() {
             <AppSidebar
               navSections={navSections}
               pathname={pathname}
+              activeAreaTo={activeAreaTo}
               viewSearch={viewSearch}
               badges={{ checker: checkerCount, queue: queueCount }}
               hideCollapse
@@ -701,6 +729,7 @@ function AppLayout() {
         <AppSidebar
           navSections={navSections}
           pathname={pathname}
+          activeAreaTo={activeAreaTo}
           collapsed={collapsed}
           onToggleCollapse={toggleCollapsed}
           viewSearch={viewSearch}
@@ -736,6 +765,14 @@ function AppLayout() {
           onSignOut={handleSignOut}
         />
         <div key={pathname.split("/").slice(0, 3).join("/")} className="page-enter px-4 pt-4 md:px-6">
+          {HUB_V2_ENABLED && activeArea && (
+            <AreaSubNav
+              area={activeArea}
+              pathname={pathname}
+              roles={effectiveRoles}
+              viewSearch={viewSearch}
+            />
+          )}
           <Outlet />
         </div>
       </main>

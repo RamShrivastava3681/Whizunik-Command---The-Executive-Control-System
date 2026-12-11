@@ -163,7 +163,13 @@ import {
   getCommandSummary,
   type CommandArea,
 } from "../services/command-summary.service.js";
+import {
+  DOCUMENT_TYPES,
+  getDocumentEnvelope,
+  type DocumentType,
+} from "../services/document-detail.service.js";
 import * as MarketplaceAllocation from "../models/marketplace-allocation.js";
+import * as MarketplaceSettlement from "../models/marketplace-settlement.js";
 import * as DebtorTerm from "../models/debtor-payment-term.js";
 import * as WorkflowTask from "../models/workflow-task.js";
 import * as DocTimeline from "../models/doc-timeline.js";
@@ -1684,16 +1690,40 @@ router.get("/command-summary", authMiddleware, async (req, res) => {
     const area = COMMAND_AREAS.includes(areaParam as CommandArea)
       ? (areaParam as CommandArea)
       : undefined;
-    const parsedLimit = parseInt(String(req.query.limit ?? "10"), 10);
-    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 50) : 10;
+    const parsedLimit = parseInt(String(req.query.limit ?? "5"), 10);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 50) : 5;
     const summary = await getCommandSummary({
       clientId: effectiveListScope(req),
+      userId: req.user!.userId,
       roles: req.user!.roles ?? [],
       tallyClientId: effectiveListScope(req) ?? req.user!.userId,
       limit,
       area,
     });
     res.json(summary);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * Unified document detail (Phase 2). One bounded envelope shared by every core
+ * operational record so the UI renders the same document shell everywhere.
+ * Point read by id + document-scoped timeline/audit queries only.
+ */
+router.get("/documents/:docType/:docId", authMiddleware, async (req, res) => {
+  try {
+    const docType = String(req.params.docType) as DocumentType;
+    if (!DOCUMENT_TYPES.includes(docType)) {
+      return res.status(400).json({ error: "Unsupported document type" });
+    }
+    const envelope = await getDocumentEnvelope({
+      docType,
+      docId: req.params.docId,
+      roles: req.user!.roles ?? [],
+    });
+    if (!envelope) return res.status(404).json({ error: "Document not found" });
+    res.json(envelope);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -12157,5 +12187,120 @@ router.post("/stock-transfers/:transferId/receive", authMiddleware, async (req, 
     res.status(500).json({ error: err.message });
   }
 });
+
+/**
+ * GET /marketplace/month-end-register
+ *
+ * Phase 4 deliverable: Month-end marketplace invoice register.
+ * Aggregates marketplace settlements grouped by month, isolating marketplace
+ * invoices from domestic invoices. Returns per-month totals plus a list of
+ * settlements ready for reconciliation.
+ */
+router.get(
+  "/marketplace/month-end-register",
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const clientId = effectiveListScope(req);
+      const settlements = (await MarketplaceSettlement.list(clientId)) as any[];
+
+      // Group by month from settlementPeriod (YYYY-MM) or expectedSettlementDate
+      const byMonth: Record<string, any[]> = {};
+      for (const s of settlements) {
+        const period = s.settlementPeriod || s.expectedSettlementDate?.slice(0, 7);
+        const key = period || "unreconciled";
+        if (!byMonth[key]) byMonth[key] = [];
+        byMonth[key].push(s);
+      }
+
+      const months = Object.entries(byMonth)
+        .map(([period, items]) => {
+          const gross = items.reduce((sum, s) => sum + Number(s.grossSales || 0), 0);
+          const fees = items.reduce((sum, s) => sum + Number(s.marketplaceFees || 0), 0);
+          const deductions = items.reduce((sum, s) => sum + Number(s.deductions || 0), 0);
+          const refunds = items.reduce((sum, s) => sum + Number(s.refundsReturns || 0), 0);
+          const net = items.reduce((sum, s) => sum + Number(s.netSettlementExpected || 0), 0);
+          const received = items.filter((s) => s.status === "RECEIVED").length;
+          const reconciled = items.filter(
+            (s) => s.bankReceipt || (s.reconciliation && s.reconciliation.reconciled),
+          ).length;
+          return {
+            period,
+            marketplace: items[0]?.marketplaceName ?? "Multiple",
+            orderCount: items.length,
+            grossSales: Math.round(gross * 100) / 100,
+            marketplaceFees: Math.round(fees * 100) / 100,
+            deductions: Math.round(deductions * 100) / 100,
+            refundsReturns: Math.round(refunds * 100) / 100,
+            netSettlement: Math.round(net * 100) / 100,
+            receivedCount: received,
+            reconciledCount: reconciled,
+            pendingCount: items.length - received,
+            settlements: items.map((s) => ({
+              id: s.id,
+              reference: s.settlementReference,
+              period: s.settlementPeriod,
+              marketplace: s.marketplaceName,
+              grossSales: s.grossSales,
+              fees: s.marketplaceFees,
+              net: s.netSettlementExpected,
+              status: s.status,
+              expectedDate: s.expectedSettlementDate,
+              actualDate: s.actualSettlementDate,
+              bankReceipt: s.bankReceipt,
+              reconciled: Boolean(s.bankReceipt || s.reconciliation?.reconciled),
+            })),
+          };
+        })
+        .sort((a, b) => (b.period ?? "").localeCompare(a.period ?? ""));
+
+      res.json({ months, totalMonths: months.length });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  },
+);
+
+/**
+ * GET /tally/auto-batches
+ *
+ * Phase 4 deliverable: Zero-search Tally batches.
+ * Returns Tally batch summaries that are ready for export (Needs Review,
+ * Ready, Validation Failed) so the finance user never has to search
+ * manually — the batch is auto-prepared and surfaced here.
+ */
+router.get(
+  "/tally/auto-batches",
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const clientId = effectiveListScope(req);
+      if (!clientId) {
+        return res.json({ attention: [], ready: [], exported: [], total: 0, needsAttentionCount: 0 });
+      }
+      const summaries = (await Tally.listBatchSummaries(clientId, {
+        limit: 200,
+      })) as any[];
+
+      const attention = summaries.filter((b) =>
+        ["Needs Review", "Validation Failed", "Failed"].includes(String(b.status)),
+      );
+      const ready = summaries.filter((b) => b.status === "Ready");
+      const exported = summaries.filter((b) =>
+        ["Exported", "Downloaded", "Imported"].includes(String(b.status)),
+      );
+
+      res.json({
+        attention,
+        ready,
+        exported,
+        total: summaries.length,
+        needsAttentionCount: attention.length,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  },
+);
 
 export default router;

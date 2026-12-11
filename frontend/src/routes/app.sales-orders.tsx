@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import api from "@/lib/api-client";
@@ -1649,6 +1649,17 @@ function SOModal({
       wide
       footer={footer}
     >
+      {isEdit && so && (
+        <div className="mb-2 flex justify-end">
+          <Link
+            to="/app/document/$docType/$docId"
+            params={{ docType: "sales_order", docId: so.id }}
+            className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:border-primary/40 hover:text-primary"
+          >
+            Open full record
+          </Link>
+        </div>
+      )}
       {isEdit && so && (
         <DocumentStatusStripCompact
           docType="Sales order"

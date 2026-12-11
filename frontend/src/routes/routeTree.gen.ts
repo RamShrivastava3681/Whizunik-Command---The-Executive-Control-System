@@ -44,6 +44,7 @@ import { Route as AppGrnRouteImport } from './app.grn'
 import { Route as AppInventoryRouteImport } from './app.inventory'
 import { Route as AppInvoicesRouteImport } from './app.invoices'
 import { Route as AppMarketplaceRouteImport } from './app.marketplace'
+import { Route as AppMarketplaceMonthEndRouteImport } from './app.marketplace-month-end'
 import { Route as AppMyntraDashboardRouteImport } from './app.myntra-dashboard'
 import { Route as AppNotesRouteImport } from './app.notes'
 import { Route as AppProcurementWorkbenchRouteImport } from './app.procurement-workbench'
@@ -64,6 +65,7 @@ import { Route as AppSettingsRouteImport } from './app.settings'
 import { Route as AppShopifyDashboardRouteImport } from './app.shopify-dashboard'
 import { Route as AppStockAllocationRouteImport } from './app.stock-allocation'
 import { Route as AppSuppliersRouteImport } from './app.suppliers'
+import { Route as AppTallyAutoBatchesRouteImport } from './app.tally-auto-batches'
 import { Route as AppTallyConnectorRouteImport } from './app.tally-connector'
 import { Route as AppTasksRouteImport } from './app.tasks'
 import { Route as AppTemplateRouteImport } from './app.template'
@@ -74,10 +76,12 @@ import { Route as AppWorkspaceRouteImport } from './app.workspace'
 import { Route as ApproveTokenRouteImport } from './approve.$token'
 import { Route as NoaTokenRouteImport } from './noa.$token'
 import { Route as AppChallanDispatchIdRouteImport } from './app.challan.$dispatchId'
+import { Route as AppGuidedWorkflowFlowIdRouteImport } from './app.guided-workflow.$flowId'
 import { Route as AppInvoicePreviewIdRouteImport } from './app.invoice-preview.$id'
 import { Route as AppNotePreviewIdRouteImport } from './app.note-preview.$id'
 import { Route as AppReportingIndexRouteImport } from './app.reporting.index'
 import { Route as AppReportingReportRouteImport } from './app.reporting.$report'
+import { Route as AppDocumentDocTypeDocIdRouteImport } from './app.document.$docType.$docId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -256,6 +260,11 @@ const AppMarketplaceRoute = AppMarketplaceRouteImport.update({
   path: '/marketplace',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMarketplaceMonthEndRoute = AppMarketplaceMonthEndRouteImport.update({
+  id: '/marketplace-month-end',
+  path: '/marketplace-month-end',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppMyntraDashboardRoute = AppMyntraDashboardRouteImport.update({
   id: '/myntra-dashboard',
   path: '/myntra-dashboard',
@@ -356,6 +365,11 @@ const AppSuppliersRoute = AppSuppliersRouteImport.update({
   path: '/suppliers',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTallyAutoBatchesRoute = AppTallyAutoBatchesRouteImport.update({
+  id: '/tally-auto-batches',
+  path: '/tally-auto-batches',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTallyConnectorRoute = AppTallyConnectorRouteImport.update({
   id: '/tally-connector',
   path: '/tally-connector',
@@ -406,6 +420,11 @@ const AppChallanDispatchIdRoute = AppChallanDispatchIdRouteImport.update({
   path: '/challan/$dispatchId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppGuidedWorkflowFlowIdRoute = AppGuidedWorkflowFlowIdRouteImport.update({
+  id: '/guided-workflow/$flowId',
+  path: '/guided-workflow/$flowId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppInvoicePreviewIdRoute = AppInvoicePreviewIdRouteImport.update({
   id: '/invoice-preview/$id',
   path: '/invoice-preview/$id',
@@ -425,6 +444,11 @@ const AppReportingReportRoute = AppReportingReportRouteImport.update({
   id: '/$report',
   path: '/$report',
   getParentRoute: () => AppReportingRoute,
+} as any)
+const AppDocumentDocTypeDocIdRoute = AppDocumentDocTypeDocIdRouteImport.update({
+  id: '/document/$docType/$docId',
+  path: '/document/$docType/$docId',
+  getParentRoute: () => AppRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -463,6 +487,7 @@ export interface FileRoutesByFullPath {
   '/app/inventory': typeof AppInventoryRoute
   '/app/invoices': typeof AppInvoicesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
+  '/app/marketplace-month-end': typeof AppMarketplaceMonthEndRoute
   '/app/myntra-dashboard': typeof AppMyntraDashboardRoute
   '/app/notes': typeof AppNotesRoute
   '/app/procurement-workbench': typeof AppProcurementWorkbenchRoute
@@ -483,6 +508,7 @@ export interface FileRoutesByFullPath {
   '/app/shopify-dashboard': typeof AppShopifyDashboardRoute
   '/app/stock-allocation': typeof AppStockAllocationRoute
   '/app/suppliers': typeof AppSuppliersRoute
+  '/app/tally-auto-batches': typeof AppTallyAutoBatchesRoute
   '/app/tally-connector': typeof AppTallyConnectorRoute
   '/app/tasks': typeof AppTasksRoute
   '/app/template': typeof AppTemplateRoute
@@ -493,10 +519,12 @@ export interface FileRoutesByFullPath {
   '/approve/$token': typeof ApproveTokenRoute
   '/noa/$token': typeof NoaTokenRoute
   '/app/challan/$dispatchId': typeof AppChallanDispatchIdRoute
+  '/app/guided-workflow/$flowId': typeof AppGuidedWorkflowFlowIdRoute
   '/app/invoice-preview/$id': typeof AppInvoicePreviewIdRoute
   '/app/note-preview/$id': typeof AppNotePreviewIdRoute
   '/app/reporting/$report': typeof AppReportingReportRoute
   '/app/reporting/': typeof AppReportingIndexRoute
+  '/app/document/$docType/$docId': typeof AppDocumentDocTypeDocIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -534,6 +562,7 @@ export interface FileRoutesByTo {
   '/app/inventory': typeof AppInventoryRoute
   '/app/invoices': typeof AppInvoicesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
+  '/app/marketplace-month-end': typeof AppMarketplaceMonthEndRoute
   '/app/myntra-dashboard': typeof AppMyntraDashboardRoute
   '/app/notes': typeof AppNotesRoute
   '/app/procurement-workbench': typeof AppProcurementWorkbenchRoute
@@ -553,6 +582,7 @@ export interface FileRoutesByTo {
   '/app/shopify-dashboard': typeof AppShopifyDashboardRoute
   '/app/stock-allocation': typeof AppStockAllocationRoute
   '/app/suppliers': typeof AppSuppliersRoute
+  '/app/tally-auto-batches': typeof AppTallyAutoBatchesRoute
   '/app/tally-connector': typeof AppTallyConnectorRoute
   '/app/tasks': typeof AppTasksRoute
   '/app/template': typeof AppTemplateRoute
@@ -563,10 +593,12 @@ export interface FileRoutesByTo {
   '/approve/$token': typeof ApproveTokenRoute
   '/noa/$token': typeof NoaTokenRoute
   '/app/challan/$dispatchId': typeof AppChallanDispatchIdRoute
+  '/app/guided-workflow/$flowId': typeof AppGuidedWorkflowFlowIdRoute
   '/app/invoice-preview/$id': typeof AppInvoicePreviewIdRoute
   '/app/note-preview/$id': typeof AppNotePreviewIdRoute
   '/app/reporting/$report': typeof AppReportingReportRoute
   '/app/reporting': typeof AppReportingIndexRoute
+  '/app/document/$docType/$docId': typeof AppDocumentDocTypeDocIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -605,6 +637,7 @@ export interface FileRoutesById {
   '/app/inventory': typeof AppInventoryRoute
   '/app/invoices': typeof AppInvoicesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
+  '/app/marketplace-month-end': typeof AppMarketplaceMonthEndRoute
   '/app/myntra-dashboard': typeof AppMyntraDashboardRoute
   '/app/notes': typeof AppNotesRoute
   '/app/procurement-workbench': typeof AppProcurementWorkbenchRoute
@@ -625,6 +658,7 @@ export interface FileRoutesById {
   '/app/shopify-dashboard': typeof AppShopifyDashboardRoute
   '/app/stock-allocation': typeof AppStockAllocationRoute
   '/app/suppliers': typeof AppSuppliersRoute
+  '/app/tally-auto-batches': typeof AppTallyAutoBatchesRoute
   '/app/tally-connector': typeof AppTallyConnectorRoute
   '/app/tasks': typeof AppTasksRoute
   '/app/template': typeof AppTemplateRoute
@@ -635,10 +669,12 @@ export interface FileRoutesById {
   '/approve/$token': typeof ApproveTokenRoute
   '/noa/$token': typeof NoaTokenRoute
   '/app/challan/$dispatchId': typeof AppChallanDispatchIdRoute
+  '/app/guided-workflow/$flowId': typeof AppGuidedWorkflowFlowIdRoute
   '/app/invoice-preview/$id': typeof AppInvoicePreviewIdRoute
   '/app/note-preview/$id': typeof AppNotePreviewIdRoute
   '/app/reporting/$report': typeof AppReportingReportRoute
   '/app/reporting/': typeof AppReportingIndexRoute
+  '/app/document/$docType/$docId': typeof AppDocumentDocTypeDocIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -678,6 +714,7 @@ export interface FileRouteTypes {
     | '/app/inventory'
     | '/app/invoices'
     | '/app/marketplace'
+    | '/app/marketplace-month-end'
     | '/app/myntra-dashboard'
     | '/app/notes'
     | '/app/procurement-workbench'
@@ -698,6 +735,7 @@ export interface FileRouteTypes {
     | '/app/shopify-dashboard'
     | '/app/stock-allocation'
     | '/app/suppliers'
+    | '/app/tally-auto-batches'
     | '/app/tally-connector'
     | '/app/tasks'
     | '/app/template'
@@ -708,10 +746,12 @@ export interface FileRouteTypes {
     | '/approve/$token'
     | '/noa/$token'
     | '/app/challan/$dispatchId'
+    | '/app/guided-workflow/$flowId'
     | '/app/invoice-preview/$id'
     | '/app/note-preview/$id'
     | '/app/reporting/$report'
     | '/app/reporting/'
+    | '/app/document/$docType/$docId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -749,6 +789,7 @@ export interface FileRouteTypes {
     | '/app/inventory'
     | '/app/invoices'
     | '/app/marketplace'
+    | '/app/marketplace-month-end'
     | '/app/myntra-dashboard'
     | '/app/notes'
     | '/app/procurement-workbench'
@@ -768,6 +809,7 @@ export interface FileRouteTypes {
     | '/app/shopify-dashboard'
     | '/app/stock-allocation'
     | '/app/suppliers'
+    | '/app/tally-auto-batches'
     | '/app/tally-connector'
     | '/app/tasks'
     | '/app/template'
@@ -778,10 +820,12 @@ export interface FileRouteTypes {
     | '/approve/$token'
     | '/noa/$token'
     | '/app/challan/$dispatchId'
+    | '/app/guided-workflow/$flowId'
     | '/app/invoice-preview/$id'
     | '/app/note-preview/$id'
     | '/app/reporting/$report'
     | '/app/reporting'
+    | '/app/document/$docType/$docId'
   id:
     | '__root__'
     | '/'
@@ -819,6 +863,7 @@ export interface FileRouteTypes {
     | '/app/inventory'
     | '/app/invoices'
     | '/app/marketplace'
+    | '/app/marketplace-month-end'
     | '/app/myntra-dashboard'
     | '/app/notes'
     | '/app/procurement-workbench'
@@ -839,6 +884,7 @@ export interface FileRouteTypes {
     | '/app/shopify-dashboard'
     | '/app/stock-allocation'
     | '/app/suppliers'
+    | '/app/tally-auto-batches'
     | '/app/tally-connector'
     | '/app/tasks'
     | '/app/template'
@@ -849,10 +895,12 @@ export interface FileRouteTypes {
     | '/approve/$token'
     | '/noa/$token'
     | '/app/challan/$dispatchId'
+    | '/app/guided-workflow/$flowId'
     | '/app/invoice-preview/$id'
     | '/app/note-preview/$id'
     | '/app/reporting/$report'
     | '/app/reporting/'
+    | '/app/document/$docType/$docId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1110,6 +1158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMarketplaceRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/marketplace-month-end': {
+      id: '/app/marketplace-month-end'
+      path: '/marketplace-month-end'
+      fullPath: '/app/marketplace-month-end'
+      preLoaderRoute: typeof AppMarketplaceMonthEndRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/myntra-dashboard': {
       id: '/app/myntra-dashboard'
       path: '/myntra-dashboard'
@@ -1250,6 +1305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSuppliersRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/tally-auto-batches': {
+      id: '/app/tally-auto-batches'
+      path: '/tally-auto-batches'
+      fullPath: '/app/tally-auto-batches'
+      preLoaderRoute: typeof AppTallyAutoBatchesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/tally-connector': {
       id: '/app/tally-connector'
       path: '/tally-connector'
@@ -1320,6 +1382,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppChallanDispatchIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/guided-workflow/$flowId': {
+      id: '/app/guided-workflow/$flowId'
+      path: '/guided-workflow/$flowId'
+      fullPath: '/app/guided-workflow/$flowId'
+      preLoaderRoute: typeof AppGuidedWorkflowFlowIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/invoice-preview/$id': {
       id: '/app/invoice-preview/$id'
       path: '/invoice-preview/$id'
@@ -1347,6 +1416,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/app/reporting/$report'
       preLoaderRoute: typeof AppReportingReportRouteImport
       parentRoute: typeof AppReportingRoute
+    }
+    '/app/document/$docType/$docId': {
+      id: '/app/document/$docType/$docId'
+      path: '/document/$docType/$docId'
+      fullPath: '/app/document/$docType/$docId'
+      preLoaderRoute: typeof AppDocumentDocTypeDocIdRouteImport
+      parentRoute: typeof AppRoute
     }
   }
 }
@@ -1398,6 +1474,7 @@ interface AppRouteChildren {
   AppInventoryRoute: typeof AppInventoryRoute
   AppInvoicesRoute: typeof AppInvoicesRoute
   AppMarketplaceRoute: typeof AppMarketplaceRoute
+  AppMarketplaceMonthEndRoute: typeof AppMarketplaceMonthEndRoute
   AppMyntraDashboardRoute: typeof AppMyntraDashboardRoute
   AppNotesRoute: typeof AppNotesRoute
   AppProcurementWorkbenchRoute: typeof AppProcurementWorkbenchRoute
@@ -1418,6 +1495,7 @@ interface AppRouteChildren {
   AppShopifyDashboardRoute: typeof AppShopifyDashboardRoute
   AppStockAllocationRoute: typeof AppStockAllocationRoute
   AppSuppliersRoute: typeof AppSuppliersRoute
+  AppTallyAutoBatchesRoute: typeof AppTallyAutoBatchesRoute
   AppTallyConnectorRoute: typeof AppTallyConnectorRoute
   AppTasksRoute: typeof AppTasksRoute
   AppTemplateRoute: typeof AppTemplateRoute
@@ -1426,8 +1504,10 @@ interface AppRouteChildren {
   AppWarehouseWorkbenchRoute: typeof AppWarehouseWorkbenchRoute
   AppWorkspaceRoute: typeof AppWorkspaceRoute
   AppChallanDispatchIdRoute: typeof AppChallanDispatchIdRoute
+  AppGuidedWorkflowFlowIdRoute: typeof AppGuidedWorkflowFlowIdRoute
   AppInvoicePreviewIdRoute: typeof AppInvoicePreviewIdRoute
   AppNotePreviewIdRoute: typeof AppNotePreviewIdRoute
+  AppDocumentDocTypeDocIdRoute: typeof AppDocumentDocTypeDocIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -1463,6 +1543,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppInventoryRoute: AppInventoryRoute,
   AppInvoicesRoute: AppInvoicesRoute,
   AppMarketplaceRoute: AppMarketplaceRoute,
+  AppMarketplaceMonthEndRoute: AppMarketplaceMonthEndRoute,
   AppMyntraDashboardRoute: AppMyntraDashboardRoute,
   AppNotesRoute: AppNotesRoute,
   AppProcurementWorkbenchRoute: AppProcurementWorkbenchRoute,
@@ -1483,6 +1564,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppShopifyDashboardRoute: AppShopifyDashboardRoute,
   AppStockAllocationRoute: AppStockAllocationRoute,
   AppSuppliersRoute: AppSuppliersRoute,
+  AppTallyAutoBatchesRoute: AppTallyAutoBatchesRoute,
   AppTallyConnectorRoute: AppTallyConnectorRoute,
   AppTasksRoute: AppTasksRoute,
   AppTemplateRoute: AppTemplateRoute,
@@ -1491,8 +1573,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppWarehouseWorkbenchRoute: AppWarehouseWorkbenchRoute,
   AppWorkspaceRoute: AppWorkspaceRoute,
   AppChallanDispatchIdRoute: AppChallanDispatchIdRoute,
+  AppGuidedWorkflowFlowIdRoute: AppGuidedWorkflowFlowIdRoute,
   AppInvoicePreviewIdRoute: AppInvoicePreviewIdRoute,
   AppNotePreviewIdRoute: AppNotePreviewIdRoute,
+  AppDocumentDocTypeDocIdRoute: AppDocumentDocTypeDocIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

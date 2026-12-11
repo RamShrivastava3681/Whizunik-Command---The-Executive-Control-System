@@ -64,6 +64,7 @@ export type SidebarBadges = { checker?: number; queue?: number };
 type Props = {
   navSections: NavSection[];
   pathname: string;
+  activeAreaTo?: string;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
   viewSearch?: Record<string, unknown>;
@@ -76,6 +77,7 @@ function badgeFor(label: string, badges?: SidebarBadges): number | undefined {
   if (!badges) return undefined;
   if (label === "Checker") return badges.checker;
   if (label === "My Queue") return badges.queue;
+  if (label === "Command Centre") return badges.queue;
   return undefined;
 }
 
@@ -115,6 +117,7 @@ function ItemTooltip({
 export function AppSidebar({
   navSections,
   pathname,
+  activeAreaTo,
   collapsed = false,
   onToggleCollapse,
   viewSearch = {},
@@ -122,10 +125,14 @@ export function AppSidebar({
   hideCollapse = false,
   onNavigate,
 }: Props) {
-  const isActive = (to: string) => pathname === to || pathname.startsWith(to + "/");
+  const isActive = (to: string) =>
+    activeAreaTo ? activeAreaTo === to : pathname === to || pathname.startsWith(to + "/");
 
-  // Group nav into the six spec sections, preserving role-filtered order.
+  // In 5-area mode (activeAreaTo provided), preserve the exact 5-item order in one group.
   const grouped = useMemo(() => {
+    if (activeAreaTo) {
+      return [{ title: "PRIMARY", sections: navSections }];
+    }
     const buckets = new Map<string, NavSection[]>();
     for (const s of navSections) {
       const key = bucketFor(s.label, s.type);
@@ -136,7 +143,7 @@ export function AppSidebar({
       title: k as string,
       sections: buckets.get(k)!,
     }));
-  }, [navSections]);
+  }, [navSections, activeAreaTo]);
 
   // Accordion state: auto-open the group containing the active child.
   const activeGroup = useMemo(

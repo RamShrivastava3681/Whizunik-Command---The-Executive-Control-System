@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import api from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { HUB_V2_ENABLED } from "@/lib/feature-flags";
 import {
   PageHeader,
   Card,
@@ -399,31 +400,39 @@ function FinanceWorkbenchPage() {
               active={section === "bulk"}
               onClick={() => setSection("bulk")}
             />
-            <NavTab
-              label="Sales Invoices"
-              active={section === "sales-invoices"}
-              onClick={() => setSection("sales-invoices")}
-            />
-            <NavTab
-              label="Purchase Invoices"
-              active={section === "purchase-invoices"}
-              onClick={() => setSection("purchase-invoices")}
-            />
+            {!HUB_V2_ENABLED && (
+              <>
+                <NavTab
+                  label="Sales Invoices"
+                  active={section === "sales-invoices"}
+                  onClick={() => setSection("sales-invoices")}
+                />
+                <NavTab
+                  label="Purchase Invoices"
+                  active={section === "purchase-invoices"}
+                  onClick={() => setSection("purchase-invoices")}
+                />
+              </>
+            )}
             <NavTab
               label="Expenses"
               active={section === "expenses"}
               onClick={() => setSection("expenses")}
             />
-            <NavTab
-              label="Dispatch Orders"
-              active={section === "dispatches"}
-              onClick={() => setSection("dispatches")}
-            />
-            <NavTab
-              label="Credit / Debit Notes"
-              active={section === "credit-debit-notes"}
-              onClick={() => setSection("credit-debit-notes")}
-            />
+            {!HUB_V2_ENABLED && (
+              <>
+                <NavTab
+                  label="Dispatch Orders"
+                  active={section === "dispatches"}
+                  onClick={() => setSection("dispatches")}
+                />
+                <NavTab
+                  label="Credit / Debit Notes"
+                  active={section === "credit-debit-notes"}
+                  onClick={() => setSection("credit-debit-notes")}
+                />
+              </>
+            )}
           </nav>
         </div>
       </div>

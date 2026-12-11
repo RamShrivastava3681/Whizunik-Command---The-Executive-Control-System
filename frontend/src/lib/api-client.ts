@@ -1353,10 +1353,42 @@ const api = {
   // Dashboard
   dashboard: () => api.get<any>("/dashboard"),
 
-  // Command Centre (WH-TECH-05) — one bounded dashboard read.
+  // Command Centre (WH-TECH-05) — one bounded dashboard read with 12s timeout guard.
   commandSummary: {
-    get: (opts?: { area?: string; limit?: number }) =>
-      api.get<any>(`/command-summary${toQuery(opts)}`).then(camelizeResponse),
+    get: (opts?: { area?: string; limit?: number; signal?: AbortSignal }) => {
+      const { signal, ...query } = opts ?? {};
+      const timeoutSignal =
+        typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+          ? AbortSignal.timeout(12_000)
+          : undefined;
+      const combinedSignal =
+        signal && timeoutSignal && "any" in AbortSignal
+          ? AbortSignal.any([signal, timeoutSignal])
+          : signal ?? timeoutSignal;
+      return request<any>(`/command-summary${toQuery(query)}`, {
+        signal: combinedSignal,
+      }).then(camelizeResponse);
+    },
+  },
+
+  // Unified document shell (Phase 2) — bounded envelope for one record.
+  documents: {
+    get: (docType: string, docId: string) =>
+      api.get<any>(`/documents/${docType}/${encodeURIComponent(docId)}`),
+    addComment: (docType: string, docId: string, data: { text: string; docNumber?: string | null }) =>
+      api.post<any>(`/timeline/${docType}/${encodeURIComponent(docId)}`, data),
+  },
+
+  // Month-End Marketplace Register (Phase 4)
+  marketplaceMonthEnd: {
+    register: () =>
+      api.get<{ months: any[]; totalMonths: number }>("/marketplace/month-end-register"),
+  },
+
+  // Auto-prepared Tally Batches (Phase 4)
+  tallyAutoBatches: {
+    list: () =>
+      api.get<{ attention: any[]; ready: any[]; exported: any[]; total: number; needsAttentionCount: number }>("/tally/auto-batches"),
   },
 
   // Forecast

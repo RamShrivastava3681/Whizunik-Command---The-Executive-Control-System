@@ -2228,6 +2228,13 @@ function InvoiceDetailModal({
 
           <div className="flex justify-end gap-2 border-t border-border pt-3">
             <Link
+              to="/app/document/$docType/$docId"
+              params={{ docType: "sales_invoice", docId: invoice.id }}
+              className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary/40 hover:text-primary"
+            >
+              Open full record
+            </Link>
+            <Link
               to="/app/invoice-preview/$id"
               params={{ id: invoice.id }}
               className="inline-flex items-center gap-1 rounded-md border border-primary/50 px-3 py-1.5 text-xs text-primary hover:bg-primary/10"

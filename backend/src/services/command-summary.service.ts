@@ -17,6 +17,7 @@ import * as WorkflowTask from "../models/workflow-task.js";
 import * as Tally from "../models/tally.js";
 import * as AmazonException from "../models/marketplace-amazon-exception.js";
 import * as AmazonSync from "../models/marketplace-amazon-sync-status.js";
+import * as AuditLog from "../models/audit-log.js";
 import * as CashFlowEngine from "./cash-flow-engine.js";
 
 export type CommandArea =
@@ -38,16 +39,29 @@ export interface CommandAction {
   documentNumber: string | null;
   counterparty: string | null;
   status: string | null;
+  statusLabel: string;
   owner: string;
   nextAction: string;
   dueDate: string | null;
   priority: CommandPriority;
   ageDays: number;
+  deepLink: string;
   linkedDocs: Array<{ type: string; id: string; number: string | null }>;
+}
+
+export interface RecentActivityItem {
+  id: string;
+  timestamp: string;
+  actor: string;
+  summary: string;
+  area: CommandArea;
+  deepLink: string | null;
 }
 
 export interface CommandSummary {
   asOf: string;
+  companyName: string | null;
+  userGreetingName: string | null;
   role: string;
   visibleAreas: CommandArea[];
   health: { status: "Healthy" | "Attention" | "Critical"; reasons: string[] };
@@ -68,16 +82,18 @@ export interface CommandSummary {
       overdueCount: number;
       partial: boolean;
     };
-    salesPending: { count: number; value: number };
-    purchasePending: { count: number };
+    salesPending: { count: number; value: number; partial: boolean };
+    purchasePending: { count: number; partial: boolean };
     inventory: { outOfStock: number; lowStock: number; skuCount: number; partial: boolean };
     tally: { awaitingExport: number; needsReview: number; failed: number; partial: boolean };
-    irn: { pending: number };
-    ewayBill: { pending: number };
+    irn: { pending: number; partial: boolean };
+    ewayBill: { pending: number; partial: boolean };
     marketplace: { openExceptions: number; critical: number; partial: boolean };
   };
   actions: CommandAction[];
   actionCounts: Record<CommandArea, number>;
+  totalOpenActions: number;
+  recentActivity: RecentActivityItem[];
 }
 
 const WF_LABELS: Record<string, string> = {
@@ -213,23 +229,174 @@ const cache = new Map<string, CacheEntry>();
 
 function cacheKey(
   clientId: string | undefined,
+  userId: string | undefined,
   roles: string[],
   area: string | undefined,
   limit: number,
 ): string {
-  return `${clientId ?? "portfolio"}|${roles.slice().sort().join(",")}|${area ?? "all"}|${limit}`;
+  return `${clientId ?? "portfolio"}|${userId ?? "anon"}|${roles.slice().sort().join(",")}|${area ?? "all"}|${limit}`;
+}
+
+export function invalidateCommandSummaryCache(): void {
+  cache.clear();
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  draft: "Draft",
+  submitted: "Submitted",
+  sent_for_approval: "Awaiting approval",
+  checker_pending: "Awaiting approval",
+  pending_approval: "Awaiting approval",
+  approved: "Approved",
+  confirmed: "Confirmed",
+  customer_accepted: "Customer accepted",
+  client_acceptance: "Awaiting customer",
+  create_proforma: "Proforma required",
+  create_invoice: "Ready to invoice",
+  record_irn: "Awaiting IRN",
+  record_irn_ewb: "Awaiting IRN / E-Way Bill",
+  prepare_dispatch: "Ready to prepare dispatch",
+  details_submitted: "Dispatch details submitted",
+  generate_ewb: "Awaiting E-Way Bill",
+  ready_for_dispatch: "Ready to dispatch",
+  confirm_dispatch: "Ready to dispatch",
+  dispatched: "Dispatched",
+  delivered: "Delivered",
+  paid: "Paid",
+  partially_paid: "Partially paid",
+  payment_confirmation: "Awaiting payment verification",
+  treasury_payment: "Awaiting payment",
+  await_goods: "Awaiting goods",
+  create_grn: "Ready for goods receipt",
+  stock_check: "Awaiting warehouse approval",
+  rejected: "Rejected",
+  cancelled: "Cancelled",
+  overdue: "Overdue",
+};
+
+function humanizeStatus(raw: string | null | undefined, stage?: string | null): string {
+  const code = String(raw || stage || "").trim();
+  if (!code) return "Pending";
+  const key = code.toLowerCase();
+  if (STATUS_LABELS[key]) return STATUS_LABELS[key];
+  return code.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function deepLinkForAction(input: {
+  documentType: string;
+  documentId: string;
+  stage: string | null;
+  linkedDocs?: Array<{ type: string; id: string; number: string | null }>;
+}): string {
+  const stage = (input.stage ?? "").toLowerCase();
+  const id = encodeURIComponent(input.documentId);
+  const linked = (t: string) => input.linkedDocs?.find((d) => d.type === t)?.id;
+
+  switch (input.documentType) {
+    case "sales_order":
+      if (stage === "create_invoice") return `/app/invoices?createFromSo=${id}`;
+      if (stage === "create_proforma") return `/app/proformas?createFromSo=${id}&side=sales`;
+      return `/app/sales-orders?soId=${id}`;
+    case "sales_invoice":
+      if (stage === "record_irn" || stage === "record_irn_ewb") return `/app/invoices?irnFor=${id}`;
+      if (stage === "record_utr" || stage === "await_payment") return `/app/invoices?utrFor=${id}`;
+      if (stage === "prepare_dispatch" || stage === "confirm_dispatch") {
+        return `/app/dispatches?createFromInvoice=${id}`;
+      }
+      return `/app/invoices?view=${id}`;
+    case "proforma":
+      return `/app/proformas?pfId=${id}`;
+    case "purchase_order": {
+      if (stage === "create_proforma") return `/app/proformas?createFromPo=${id}&side=purchase`;
+      if (stage === "record_supplier_invoice") {
+        const pfId = linked("proforma");
+        return pfId
+          ? `/app/purchases?createFromPo=${id}&createFromPf=${encodeURIComponent(pfId)}`
+          : `/app/purchases?createFromPo=${id}`;
+      }
+      if (stage === "await_goods" || stage === "create_grn") return `/app/grn?createFromPo=${id}`;
+      return `/app/purchase-orders?poId=${id}`;
+    }
+    case "purchase_invoice": {
+      if (stage === "await_goods" || stage === "create_grn") {
+        const poId = linked("purchase_order");
+        return `/app/grn?createFromPo=${encodeURIComponent(poId ?? "")}`;
+      }
+      return `/app/purchases?openInvoice=${id}`;
+    }
+    case "grn":
+      return `/app/grn?grnId=${id}`;
+    case "dispatch":
+      return `/app/dispatches?dispatchId=${id}`;
+    case "payment":
+      return "/app/queue";
+    case "inventory":
+      return `/app/inventory?productId=${id}`;
+    case "tally_batch":
+    case "tally_record":
+      return "/app/tally-connector";
+    case "marketplace_exception":
+      return `/app/amazon-exceptions?exceptionId=${id}`;
+    default:
+      return "/app/tasks";
+  }
+}
+
+function formatActivitySummary(entry: AuditLog.StoredAuditLogEntry): string {
+  const detail = (entry.detail ?? {}) as Record<string, unknown>;
+  const docNum =
+    typeof detail.docNumber === "string"
+      ? detail.docNumber
+      : typeof detail.invoiceNumber === "string"
+        ? detail.invoiceNumber
+        : typeof detail.soNumber === "string"
+          ? detail.soNumber
+          : typeof detail.poNumber === "string"
+            ? detail.poNumber
+            : null;
+  const actionMap: Record<string, string> = {
+    "invoice.created": "Created invoice",
+    "invoice.issued": "Issued invoice",
+    "invoice.approved": "Approved invoice",
+    "invoice.rejected": "Rejected invoice",
+    "invoice.irn_recorded": "Uploaded IRN",
+    "payment.verified": "Verified payment",
+    "payment.rejected": "Rejected payment proof",
+    "sales_order.created": "Created sales order",
+    "sales_order.approved": "Approved sales order",
+    "purchase_order.created": "Created purchase order",
+    "dispatch.confirmed": "Confirmed dispatch",
+    "grn.created": "Recorded goods receipt",
+    "tally.batch_exported": "Exported Tally batch",
+    "timeline.note_added": "Added document note",
+  };
+  const base =
+    actionMap[entry.action] ??
+    entry.action.replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  return docNum ? `${base} (${docNum})` : base;
+}
+
+function areaForAuditAction(action: string): CommandArea {
+  if (/dispatch|grn|stock|warehouse/.test(action)) return "Warehouse";
+  if (/purchase|supplier|vendor/.test(action)) return "Procurement";
+  if (/tally/.test(action)) return "Tally";
+  if (/amazon|flipkart|myntra|marketplace/.test(action)) return "Marketplace";
+  if (/sales_order|proforma|debtor|customer/.test(action)) return "Sales";
+  return "Finance";
 }
 
 /**
  * Build the Command Centre summary.
  *
  * @param clientId   Effective list scope (undefined = shared portfolio).
+ * @param userId     Signed-in user ID (for companyName + greeting name via PK GetItem).
  * @param roles      Signed-in user's roles (drives persona + visible areas).
  * @param tallyClientId Client id used for Tally / Amazon per-client stores.
  * @param limit      Max action rows (capped).
  */
 export async function getCommandSummary(opts: {
   clientId?: string;
+  userId?: string;
   roles: string[];
   tallyClientId?: string;
   limit?: number;
@@ -237,9 +404,9 @@ export async function getCommandSummary(opts: {
 }): Promise<CommandSummary> {
   const maxActions = Math.min(
     config.commandCentre.maxActions,
-    Math.max(1, opts.limit ?? 10),
+    Math.max(1, opts.limit ?? 5),
   );
-  const key = cacheKey(opts.clientId, opts.roles, opts.area, maxActions);
+  const key = cacheKey(opts.clientId, opts.userId, opts.roles, opts.area, maxActions);
   const ttl = config.commandCentre.cacheTtlMs;
   if (ttl > 0) {
     const hit = cache.get(key);
@@ -249,18 +416,36 @@ export async function getCommandSummary(opts: {
   const clientId = opts.clientId;
   const tallyClientId = opts.tallyClientId ?? "";
 
-  const [invoicePage, purchasePage, productPage, movementPage, tasks, tallyData, exceptionData, syncData, cash] =
-    await Promise.all([
-      readBounded("Invoice", clientId, config.commandCentre.maxInvoiceItems),
-      readBounded("PurchaseInvoice", clientId, config.commandCentre.maxPurchaseInvoiceItems),
-      readBounded("Product", clientId, config.commandCentre.maxProductItems),
-      readBounded("StockMovement", clientId, config.commandCentre.maxStockMovementItems),
-      WorkflowTask.listOpen(clientId).catch(() => [] as WorkflowTask.WorkflowTask[]),
-      loadTally(tallyClientId),
-      loadMarketplace(tallyClientId),
-      loadMarketplaceSync(tallyClientId),
-      CashFlowEngine.getSummary(undefined).catch(() => null),
-    ]);
+  const [
+    invoicePage,
+    purchasePage,
+    productPage,
+    movementPage,
+    taskPage,
+    tallyData,
+    exceptionData,
+    syncData,
+    cash,
+    userDoc,
+    tallyConfig,
+    auditEntries,
+  ] = await Promise.all([
+    readBounded("Invoice", clientId, config.commandCentre.maxInvoiceItems),
+    readBounded("PurchaseInvoice", clientId, config.commandCentre.maxPurchaseInvoiceItems),
+    readBounded("Product", clientId, config.commandCentre.maxProductItems),
+    readBounded("StockMovement", clientId, config.commandCentre.maxStockMovementItems),
+    readBounded("WorkflowTask", clientId, config.commandCentre.maxTaskItems),
+    loadTally(tallyClientId),
+    loadMarketplace(tallyClientId),
+    loadMarketplaceSync(tallyClientId),
+    CashFlowEngine.getSummary(undefined).catch(() => null),
+    opts.userId ? db.getItem(`USER#${opts.userId}`).catch(() => null) : Promise.resolve(null),
+    Tally.getConfig("shared").catch(() => null),
+    AuditLog.list({ limit: 25 }).catch(() => [] as AuditLog.StoredAuditLogEntry[]),
+  ]);
+
+  const tasks = (taskPage.items as WorkflowTask.WorkflowTask[]).filter((t) => t.status === "open");
+  const tasksPartial = taskPage.partial;
 
   const today = todayYMD();
 
@@ -355,21 +540,52 @@ export async function getCommandSummary(opts: {
     if (/irn/i.test(stage) || /irn/i.test(String(t.requiredAction ?? ""))) irnPending += 1;
     if (/eway|ewb/i.test(stage) || /eway|ewb/i.test(String(t.requiredAction ?? ""))) ewayPending += 1;
 
+    const documentType = String(t.docType ?? "");
+    const documentId = String(t.docId ?? "");
     actions.push({
       id: String(t.id),
       area,
-      documentType: String(t.docType ?? ""),
-      documentId: String(t.docId ?? ""),
+      documentType,
+      documentId,
       stage: stage || null,
       documentNumber: t.docNumber ?? null,
       counterparty: t.counterparty ?? null,
       status: t.docStatus ?? null,
+      statusLabel: humanizeStatus(t.docStatus, stage),
       owner: String(t.ownerRole ?? "Operations").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
       nextAction: String(t.requiredAction ?? "Review document"),
       dueDate: t.dueDate ?? null,
       priority: priorityOf(t.priority),
       ageDays: daysAgo(t.createdAt),
+      deepLink: deepLinkForAction({
+        documentType,
+        documentId,
+        stage: stage || null,
+        linkedDocs: t.linkedDocs ?? [],
+      }),
       linkedDocs: t.linkedDocs ?? [],
+    });
+  }
+
+  // Tally validation / failed export items become Tally actions (top 3).
+  for (const rec of tallyData.attentionRecords.slice(0, 3)) {
+    actions.push({
+      id: `tally-${rec.sourceId}`,
+      area: "Tally",
+      documentType: "tally_record",
+      documentId: rec.sourceId,
+      stage: "validation_required",
+      documentNumber: rec.docNumber ?? rec.sourceLabel,
+      counterparty: rec.party ?? null,
+      status: rec.status,
+      statusLabel: rec.status === "Needs Review" ? "Validation required" : "Export failed",
+      owner: "Finance",
+      nextAction: "Review batch",
+      dueDate: null,
+      priority: rec.status === "Needs Review" ? "High" : "Critical",
+      ageDays: 0,
+      deepLink: "/app/tally-connector",
+      linkedDocs: [],
     });
   }
 
@@ -384,11 +600,13 @@ export async function getCommandSummary(opts: {
       documentNumber: alert.sku,
       counterparty: alert.name,
       status: alert.status,
+      statusLabel: alert.status,
       owner: "Warehouse",
       nextAction: alert.status === "Out of Stock" ? "Reorder SKU" : "Raise replenishment",
       dueDate: null,
       priority: alert.status === "Out of Stock" ? "Critical" : "High",
       ageDays: 0,
+      deepLink: `/app/inventory?productId=${encodeURIComponent(alert.id)}`,
       linkedDocs: [],
     });
   }
@@ -407,11 +625,13 @@ export async function getCommandSummary(opts: {
       documentNumber: ex.affectedOrder ?? null,
       counterparty: ex.affectedItem ?? ex.errorMessage ?? null,
       status: ex.currentStatus,
-      owner: ex.responsibleUser || "Marketplace",
+      statusLabel: ex.currentStatus === "Open" ? "Awaiting resolution" : String(ex.currentStatus),
+      owner: ex.responsibleUser || "Warehouse",
       nextAction: "Resolve exception",
       dueDate: null,
       priority: "High",
       ageDays: daysAgo(ex.createdAt),
+      deepLink: `/app/amazon-exceptions?exceptionId=${encodeURIComponent(ex.id)}`,
       linkedDocs: [],
     });
   }
@@ -461,6 +681,21 @@ export async function getCommandSummary(opts: {
   const visibleActions = actions.filter(
     (a) => persona.areas.includes(a.area) && (!opts.area || a.area === opts.area),
   );
+  const totalOpenActions = Object.values(actionCounts).reduce((a, b) => a + b, 0);
+
+  const NOISE_PREFIXES = ["auth.", "csrf.", "view_as.", "access.denied"];
+  const recentActivity: RecentActivityItem[] = auditEntries
+    .filter((e) => !NOISE_PREFIXES.some((p) => String(e.action ?? "").startsWith(p)))
+    .filter((e) => persona.areas.includes(areaForAuditAction(String(e.action ?? ""))))
+    .slice(0, 8)
+    .map((e) => ({
+      id: String(e.id),
+      timestamp: String(e.createdAt),
+      actor: String(e.actorEmail ? e.actorEmail.split("@")[0] : "System"),
+      summary: formatActivitySummary(e),
+      area: areaForAuditAction(String(e.action ?? "")),
+      deepLink: null,
+    }));
 
   const lastRefresh: Record<string, string | null> = {
     cash: null,
@@ -473,8 +708,16 @@ export async function getCommandSummary(opts: {
     ? timestamps.sort().slice(-1)[0]
     : null;
 
+  const companyName =
+    String((userDoc as any)?.companyName || (tallyConfig as any)?.companyName || "").trim() || null;
+  const userGreetingName =
+    String((userDoc as any)?.contactName || "").trim() ||
+    ((userDoc as any)?.email ? String((userDoc as any).email).split("@")[0] : null);
+
   const summary: CommandSummary = {
     asOf: new Date().toISOString(),
+    companyName,
+    userGreetingName,
     role: persona.role,
     visibleAreas: persona.areas,
     health: { status: health, reasons },
@@ -486,12 +729,12 @@ export async function getCommandSummary(opts: {
       },
       receivables: { ...receivables, partial: invoicePage.partial },
       payables: { ...payables, partial: purchasePage.partial },
-      salesPending: { count: salesPending, value: round2(salesPendingValue) },
-      purchasePending: { count: purchasePending },
+      salesPending: { count: salesPending, value: round2(salesPendingValue), partial: tasksPartial },
+      purchasePending: { count: purchasePending, partial: tasksPartial },
       inventory: { outOfStock, lowStock, skuCount: activeProducts, partial: productPage.partial || movementPage.partial },
       tally: { ...tallyData.kpis, partial: tallyData.partial },
-      irn: { pending: irnPending },
-      ewayBill: { pending: ewayPending },
+      irn: { pending: irnPending, partial: tasksPartial },
+      ewayBill: { pending: ewayPending, partial: tasksPartial },
       marketplace: {
         openExceptions: openExceptions.length,
         critical: criticalExceptions,
@@ -500,6 +743,8 @@ export async function getCommandSummary(opts: {
     },
     actions: visibleActions.slice(0, maxActions),
     actionCounts,
+    totalOpenActions,
+    recentActivity,
   };
 
   if (ttl > 0) cache.set(key, { expiresAt: Date.now() + ttl, value: summary });
@@ -508,10 +753,18 @@ export async function getCommandSummary(opts: {
 
 async function loadTally(clientId: string): Promise<{
   kpis: { awaitingExport: number; needsReview: number; failed: number };
+  attentionRecords: Array<{ sourceId: string; sourceLabel: string; docNumber: string | null; party: string | null; status: string }>;
   lastRefresh: string | null;
   partial: boolean;
 }> {
-  if (!clientId) return { kpis: { awaitingExport: 0, needsReview: 0, failed: 0 }, lastRefresh: null, partial: true };
+  if (!clientId) {
+    return {
+      kpis: { awaitingExport: 0, needsReview: 0, failed: 0 },
+      attentionRecords: [],
+      lastRefresh: null,
+      partial: true,
+    };
+  }
   try {
     const [batches, records] = await Promise.all([
       Tally.listBatchSummaries(clientId, { limit: 200 }),
@@ -524,13 +777,29 @@ async function loadTally(clientId: string): Promise<{
     const failed = records.filter((r) =>
       ["Failed", "Validation Failed"].includes(String(r.status)),
     ).length;
+    const attentionRecords = records
+      .filter((r) => ["Needs Review", "Failed", "Validation Failed"].includes(String(r.status)))
+      .slice(0, 5)
+      .map((r) => ({
+        sourceId: String(r.sourceId ?? r.docNumber ?? "batch"),
+        sourceLabel: String(r.sourceLabel ?? "Tally Voucher"),
+        docNumber: r.docNumber ?? null,
+        party: r.voucherType ? `${r.voucherType}` : null,
+        status: String(r.status),
+      }));
     return {
       kpis: { awaitingExport, needsReview, failed },
+      attentionRecords,
       lastRefresh: batches[0]?.generatedAt ?? null,
       partial: false,
     };
   } catch {
-    return { kpis: { awaitingExport: 0, needsReview: 0, failed: 0 }, lastRefresh: null, partial: true };
+    return {
+      kpis: { awaitingExport: 0, needsReview: 0, failed: 0 },
+      attentionRecords: [],
+      lastRefresh: null,
+      partial: true,
+    };
   }
 }
 
