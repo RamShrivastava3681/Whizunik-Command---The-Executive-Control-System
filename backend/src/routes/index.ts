@@ -148,6 +148,17 @@ import {
   round2 as roundReturn2,
 } from "../lib/purchase-returns.js";
 import { fyTag, nextInSeries } from "../lib/doc-series.js";
+
+// ─── Manufacturing models ────────────────────────────────────────────────
+import * as Bom from "../models/bom.js";
+import * as WorkCenter from "../models/work-center.js";
+import * as Routing from "../models/routing.js";
+import * as WorkOrder from "../models/work-order.js";
+import * as MaterialIssue from "../models/material-issue.js";
+import * as ProductionReceipt from "../models/production-receipt.js";
+import * as MaterialPlan from "../models/material-plan.js";
+import { recomputeAll as mrpRecomputeAll } from "../services/mrp-service.js";
+
 import * as Combined from "../models/models-combined.js";
 import * as StockLocation from "../models/stock-location.js";
 import { approveMarketplaceOrder, confirmMarketplaceWork, marketplacePickList, requestMarketplaceDispatch, WarehouseConflict } from "../services/marketplace-warehouse.service.js";
@@ -2781,7 +2792,7 @@ router.post("/invoices/:id/send-noa", authMiddleware, async (req, res) => {
 
     // Build the invoice PDF (Tally-style tax invoice + e-Way Bill section).
     const { pdf, number, grandTotal } = await buildInvoiceTallyBuffer(inv, inv.clientId);
-    const companyName = "Adventra Platform";
+    const companyName = "Whizunik Command Platform";
 
     const filename = `${number.replace(/[^A-Za-z0-9-_]/g, "_")}.pdf`;
     const noaUrl = `${config.appUrl}/noa/${inv.noaToken}`;
@@ -5575,15 +5586,19 @@ router.get(
     }
   },
 );
-router.post("/goods-purchase-orders", authMiddleware, async (req, res) => {
-  try {
-    const body = req.body || {};
-    let lines: any[];
+router.post(
+  "/goods-purchase-orders",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
     try {
-      lines = await validateGoodsPOLines(effectiveListScope(req), body.lines);
-    } catch (e: any) {
-      return res.status(400).json({ error: e.message });
-    }
+      const body = req.body || {};
+      let lines: any[];
+      try {
+        lines = await validateGoodsPOLines(effectiveListScope(req), body.lines);
+      } catch (e: any) {
+        return res.status(400).json({ error: e.message });
+      }
     const item = await GoodsPO.create({
       ...body,
       lines,
@@ -5616,10 +5631,14 @@ router.post("/goods-purchase-orders", authMiddleware, async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-router.put("/goods-purchase-orders/:id", authMiddleware, async (req, res) => {
-  try {
-    const body = req.body || {};
-    const current = await GoodsPO.get(req.params.id);
+router.put(
+  "/goods-purchase-orders/:id",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
+    try {
+      const body = req.body || {};
+      const current = await GoodsPO.get(req.params.id);
     if (body.lines !== undefined) {
       let lines: any[];
       try {
@@ -6722,31 +6741,35 @@ router.get(
     }
   },
 );
-router.post("/goods-sales-orders", authMiddleware, async (req, res) => {
-  try {
-    const body = req.body || {};
-    // The customer segment drives the per-segment GST rule. Prefer the payload,
-    // otherwise read it from the debtor master, and snap it onto the order.
-    let customerType: string | null = body.customerType ?? null;
-    if (!customerType && body.customerId) {
-      try {
-        const debtor = await Debtor.get(body.customerId);
-        customerType = (debtor as any)?.customerType ?? null;
-      } catch {
-        /* missing debtor falls back to no segment */
-      }
-    }
-    body.customerType = customerType || null;
-    let lines: any[];
+router.post(
+  "/goods-sales-orders",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
     try {
-      lines = await validateGoodsSOLines(
-        effectiveListScope(req),
-        body.lines,
-        customerType,
-      );
-    } catch (e: any) {
-      return res.status(400).json({ error: e.message });
-    }
+      const body = req.body || {};
+      // The customer segment drives the per-segment GST rule. Prefer the payload,
+      // otherwise read it from the debtor master, and snap it onto the order.
+      let customerType: string | null = body.customerType ?? null;
+      if (!customerType && body.customerId) {
+        try {
+          const debtor = await Debtor.get(body.customerId);
+          customerType = (debtor as any)?.customerType ?? null;
+        } catch {
+          /* missing debtor falls back to no segment */
+        }
+      }
+      body.customerType = customerType || null;
+      let lines: any[];
+      try {
+        lines = await validateGoodsSOLines(
+          effectiveListScope(req),
+          body.lines,
+          customerType,
+        );
+      } catch (e: any) {
+        return res.status(400).json({ error: e.message });
+      }
     if (!body.customerName && body.customerId)
       body.customerName = await resolveCustomerName(body.customerId);
     // Buyer order number runs per customer (first order 001, then 002, …):
@@ -6843,8 +6866,12 @@ router.post("/goods-sales-orders", authMiddleware, async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-router.put("/goods-sales-orders/:id", authMiddleware, async (req, res) => {
-  try {
+router.put(
+  "/goods-sales-orders/:id",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
+    try {
     const body = req.body || {};
     const roles = req.user?.roles ?? [];
     if (roles.includes("checker") && !roles.includes("factor_admin") && !roles.includes("super_admin")) {
@@ -7648,7 +7675,7 @@ async function resolveTallySellerParts(clientId: string): Promise<{
       logoImage = null;
     }
   }
-  // Default to the Adventra logo shipped in <repo-root>/img/logo.png.
+  // Default to the Whizunik Command logo shipped in <repo-root>/img/logo.png.
   if (!logoImage) logoImage = loadRootLogo();
   return { seller, bank, bankRaw: t.bankDetails || null, declarationRaw: t.declaration || null, logoImage };
 }
@@ -7827,7 +7854,7 @@ async function buildTallyXml(inv: any): Promise<{ xml: string; number: string }>
     <IMPORTDATA>
       <REQUESTDESC>
         <STATICVARIABLES>
-          <SVCURRENTCOMPANY>Adventra Company</SVCURRENTCOMPANY>
+          <SVCURRENTCOMPANY>Whizunik Command Company</SVCURRENTCOMPANY>
         </STATICVARIABLES>
       </REQUESTDESC>
       <REQUESTDATA>
@@ -7952,7 +7979,7 @@ async function buildPurchaseInvoiceBuffer(
     buildPurchaseInvoicePdf,
     purchaseInvoiceToPdfData,
   } = await import("../lib/document-pdf.js");
-  const data = purchaseInvoiceToPdfData(inv, "Adventra", null);
+  const data = purchaseInvoiceToPdfData(inv, "Whizunik Command", null);
   const pdf = await buildPurchaseInvoicePdf(data);
   return { pdf, number: data.number };
 }
@@ -8797,12 +8824,16 @@ router.use("/goods-dispatches/:id", (req, res, next) => {
 });
 
 /** POST /goods-dispatches — create a DRAFT dispatch note. No stock impact. */
-router.post("/goods-dispatches", authMiddleware, async (req, res) => {
-  try {
-    const clientId = req.user!.userId;
-    const body = req.body || {};
-    if (!body.goodsSalesOrderId)
-      return res.status(400).json({ error: "goodsSalesOrderId required" });
+router.post(
+  "/goods-dispatches",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
+    try {
+      const clientId = req.user!.userId;
+      const body = req.body || {};
+      if (!body.goodsSalesOrderId)
+        return res.status(400).json({ error: "goodsSalesOrderId required" });
     const so = await GoodsSO.get(body.goodsSalesOrderId);
     if (!so) return res.status(404).json({ error: "Sales order not found" });
     if (so.marketplaceHold) return res.status(409).json({ error: "Reserved Amazon orders require marketplace dispatch" });
@@ -8915,6 +8946,7 @@ router.post("/goods-dispatches", authMiddleware, async (req, res) => {
 router.post(
   "/goods-dispatches/:id/confirm",
   authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
   async (req, res) => {
     try {
       const clientId = req.user!.userId;
@@ -9059,6 +9091,7 @@ router.post(
 router.post(
   "/goods-dispatches/:id/cancel",
   authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
   async (req, res) => {
     try {
       const clientId = req.user!.userId;
@@ -9537,12 +9570,16 @@ router.post(
   },
 );
 
-router.put("/goods-dispatches/:id", authMiddleware, async (req, res) => {
-  try {
-    const dispatch = await GoodsDispatch.get(req.params.id);
-    if (!dispatch)
-      return res.status(404).json({ error: "Dispatch note not found" });
-    if (dispatch.status !== "draft")
+router.put(
+  "/goods-dispatches/:id",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
+    try {
+      const dispatch = await GoodsDispatch.get(req.params.id);
+      if (!dispatch)
+        return res.status(404).json({ error: "Dispatch note not found" });
+      if (dispatch.status !== "draft")
       return res
         .status(400)
         .json({
@@ -9647,7 +9684,7 @@ router.get("/goods-dispatches/:id/packing-slip", authMiddleware, async (req, res
     const { seller } = await resolveTallySellerParts(dispatch.clientId);
     const { dispatchToPackingSlipData, buildPackingSlipPdf } = await import("../lib/document-pdf.js");
     const data = dispatchToPackingSlipData(dispatch, {
-      name: seller.name || "Adventra",
+      name: seller.name || "Whizunik Command",
       address: seller.address || null,
       contact: seller.email || null,
       gstin: seller.gstin || null,
@@ -9672,7 +9709,7 @@ router.get("/goods-dispatches/:id/pdf", authMiddleware, async (req, res) => {
     const { seller } = await resolveTallySellerParts(dispatch.clientId);
     const { dispatchToPackingSlipData, buildPackingSlipPdf } = await import("../lib/document-pdf.js");
     const data = dispatchToPackingSlipData(dispatch, {
-      name: seller.name || "Adventra",
+      name: seller.name || "Whizunik Command",
       address: seller.address || null,
       contact: seller.email || null,
       gstin: seller.gstin || null,
@@ -9691,6 +9728,7 @@ router.get("/goods-dispatches/:id/pdf", authMiddleware, async (req, res) => {
 router.post(
   "/goods-dispatches/:id/deliver",
   authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
   async (req, res) => {
     try {
       const dispatch = await GoodsDispatch.get(req.params.id);
@@ -9775,6 +9813,7 @@ router.post(
 router.post(
   "/goods-dispatches/:id/return",
   authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
   async (req, res) => {
     try {
       const clientId = req.user!.userId;
@@ -12304,3 +12343,343 @@ router.get(
 );
 
 export default router;
+
+// ===================== MANUFACTURING: BILL OF MATERIALS =====================
+router.get("/boms", authMiddleware, async (req, res) => {
+  try {
+    res.json(await Bom.list(effectiveListScope(req)));
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.get("/boms/:id", authMiddleware, async (req, res) => {
+  try {
+    const item = await Bom.get(req.params.id);
+    if (!item) return res.status(404).json({ error: "BOM not found" });
+    res.json(item);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post(
+  "/boms",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
+    try {
+      const item = await Bom.create({ ...req.body, clientId: req.user!.userId });
+      trackAction(req, "bom.created", item.id, { entityType: "bom", entityRef: item.bomNumber, productId: item.productId });
+      res.status(201).json(item);
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  },
+);
+router.put("/boms/:id", authMiddleware, async (req, res) => {
+  try {
+    const item = await Bom.update(req.params.id, req.body);
+    trackAction(req, "bom.updated", req.params.id, { entityType: "bom" });
+    res.json(item);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+router.delete("/boms/:id", authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    await Bom.remove(req.params.id);
+    res.json({ success: true });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post("/boms/:id/activate", authMiddleware, requireRole("client", "checker", "factor_admin", "super_admin", "operations"), async (req, res) => {
+  try {
+    const current = await Bom.get(req.params.id);
+    if (!current) return res.status(404).json({ error: "BOM not found" });
+    // Only one default per product: unset others, then set this one active+default.
+    const all = await Bom.list(current.clientId);
+    for (const b of all as Bom.Bom[]) {
+      if (b.productId === current.productId && b.id !== current.id && b.isDefault) {
+        await Bom.update(b.id, { isDefault: false, status: "obsolete" });
+      }
+    }
+    const item = await Bom.update(req.params.id, { status: "active", isDefault: true });
+    res.json(item);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+// ===================== MANUFACTURING: WORK CENTERS =====================
+router.get("/work-centers", authMiddleware, async (req, res) => {
+  try {
+    res.json(await WorkCenter.list(effectiveListScope(req)));
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.get("/work-centers/:id", authMiddleware, async (req, res) => {
+  try {
+    const item = await WorkCenter.get(req.params.id);
+    if (!item) return res.status(404).json({ error: "Work center not found" });
+    res.json(item);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post(
+  "/work-centers",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
+    try {
+      const item = await WorkCenter.create({ ...req.body, clientId: req.user!.userId });
+      res.status(201).json(item);
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  },
+);
+router.put("/work-centers/:id", authMiddleware, async (req, res) => {
+  try {
+    const item = await WorkCenter.update(req.params.id, req.body);
+    res.json(item);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+router.delete("/work-centers/:id", authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    await WorkCenter.remove(req.params.id);
+    res.json({ success: true });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ===================== MANUFACTURING: ROUTINGS =====================
+router.get("/routings", authMiddleware, async (req, res) => {
+  try {
+    res.json(await Routing.list(effectiveListScope(req)));
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.get("/routings/:id", authMiddleware, async (req, res) => {
+  try {
+    const item = await Routing.get(req.params.id);
+    if (!item) return res.status(404).json({ error: "Routing not found" });
+    res.json(item);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post(
+  "/routings",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
+    try {
+      const item = await Routing.create({ ...req.body, clientId: req.user!.userId });
+      res.status(201).json(item);
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  },
+);
+router.put("/routings/:id", authMiddleware, async (req, res) => {
+  try {
+    const item = await Routing.update(req.params.id, req.body);
+    res.json(item);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+router.delete("/routings/:id", authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    await Routing.remove(req.params.id);
+    res.json({ success: true });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ===================== MANUFACTURING: WORK ORDERS =====================
+router.get("/work-orders", authMiddleware, async (req, res) => {
+  try {
+    res.json(await WorkOrder.list(effectiveListScope(req)));
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.get("/work-orders/:id", authMiddleware, async (req, res) => {
+  try {
+    const item = await WorkOrder.get(req.params.id);
+    if (!item) return res.status(404).json({ error: "Work order not found" });
+    res.json(item);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post(
+  "/work-orders",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
+    try {
+      const item = await WorkOrder.create({ ...req.body, clientId: req.user!.userId });
+      trackAction(req, "work_order.created", item.id, { entityType: "work_order", entityRef: item.woNumber, productId: item.productId });
+      res.status(201).json(item);
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  },
+);
+router.put("/work-orders/:id", authMiddleware, async (req, res) => {
+  try {
+    const item = await WorkOrder.update(req.params.id, req.body);
+    trackAction(req, "work_order.updated", req.params.id, { entityType: "work_order" });
+    res.json(item);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+router.delete("/work-orders/:id", authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    await WorkOrder.remove(req.params.id);
+    res.json({ success: true });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post("/work-orders/:id/release", authMiddleware, async (req, res) => {
+  try {
+    const updated = await WorkOrder.release(req.params.id, req.user!.userId);
+    if (!updated) return res.status(409).json({ error: "Work order is not in planned state or already processed" });
+    trackAction(req, "work_order.released", req.params.id, { entityType: "work_order" });
+    res.json(updated);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+router.post("/work-orders/:id/start", authMiddleware, async (req, res) => {
+  try {
+    const updated = await WorkOrder.start(req.params.id, req.user!.userId);
+    if (!updated) return res.status(409).json({ error: "Work order is not in released state" });
+    res.json(updated);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+router.post("/work-orders/:id/complete", authMiddleware, async (req, res) => {
+  try {
+    const updated = await WorkOrder.complete(req.params.id, req.user!.userId);
+    if (!updated) return res.status(409).json({ error: "Work order is not in production" });
+    res.json(updated);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+router.post("/work-orders/:id/cancel", authMiddleware, async (req, res) => {
+  try {
+    const updated = await WorkOrder.cancel(req.params.id, req.user!.userId);
+    if (!updated) return res.status(409).json({ error: "Work order cannot be cancelled" });
+    trackAction(req, "work_order.cancelled", req.params.id, { entityType: "work_order" });
+    res.json(updated);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+// ===================== MANUFACTURING: MATERIAL ISSUES =====================
+router.get("/material-issues", authMiddleware, async (req, res) => {
+  try {
+    res.json(await MaterialIssue.list(effectiveListScope(req)));
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.get("/material-issues/:id", authMiddleware, async (req, res) => {
+  try {
+    const item = await MaterialIssue.get(req.params.id);
+    if (!item) return res.status(404).json({ error: "Material issue not found" });
+    res.json(item);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post(
+  "/material-issues",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
+    try {
+      const item = await MaterialIssue.create({ ...req.body, clientId: req.user!.userId });
+      res.status(201).json(item);
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  },
+);
+router.post("/material-issues/:id/confirm", authMiddleware, async (req, res) => {
+  try {
+    const flipped = await MaterialIssue.flipToConfirmed(req.params.id, req.user!.userId);
+    if (!flipped) return res.json({ ...(await MaterialIssue.get(req.params.id)), alreadyConfirmed: true });
+    trackAction(req, "material_issue.confirmed", req.params.id, { entityType: "material_issue" });
+    // Trigger MRP recompute asynchronously (fire-and-forget)
+    void mrpRecomputeAll((req.user as any)?.userId).catch(() => {});
+    res.json(flipped);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post("/material-issues/:id/cancel", authMiddleware, async (req, res) => {
+  try {
+    const flipped = await MaterialIssue.flipToCancelled(req.params.id, req.user!.userId);
+    if (!flipped) return res.json({ ...(await MaterialIssue.get(req.params.id)), alreadyCancelled: true });
+    trackAction(req, "material_issue.cancelled", req.params.id, { entityType: "material_issue" });
+    res.json(flipped);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.put("/material-issues/:id", authMiddleware, async (req, res) => {
+  try {
+    const current = await MaterialIssue.get(req.params.id);
+    if (!current) return res.status(404).json({ error: "Material issue not found" });
+    if (current.status !== "draft") return res.status(400).json({ error: "Only draft issues can be edited" });
+    const item = await MaterialIssue.update(req.params.id, req.body);
+    res.json(item);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+router.delete("/material-issues/:id", authMiddleware, async (req, res) => {
+  try {
+    const current = await MaterialIssue.get(req.params.id);
+    if (!current) return res.status(404).json({ error: "Material issue not found" });
+    if (current.status !== "draft") return res.status(400).json({ error: "Only draft issues can be deleted" });
+    await MaterialIssue.remove(req.params.id);
+    res.json({ success: true });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ===================== MANUFACTURING: PRODUCTION RECEIPTS =====================
+router.get("/production-receipts", authMiddleware, async (req, res) => {
+  try {
+    res.json(await ProductionReceipt.list(effectiveListScope(req)));
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.get("/production-receipts/:id", authMiddleware, async (req, res) => {
+  try {
+    const item = await ProductionReceipt.get(req.params.id);
+    if (!item) return res.status(404).json({ error: "Production receipt not found" });
+    res.json(item);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post(
+  "/production-receipts",
+  authMiddleware,
+  requireRole("client", "checker", "treasury", "factor_admin", "super_admin", "operations"),
+  async (req, res) => {
+    try {
+      const item = await ProductionReceipt.create({ ...req.body, clientId: req.user!.userId });
+      res.status(201).json(item);
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  },
+);
+router.post("/production-receipts/:id/confirm", authMiddleware, async (req, res) => {
+  try {
+    const flipped = await ProductionReceipt.flipToConfirmed(req.params.id, req.user!.userId);
+    if (!flipped) return res.json({ ...(await ProductionReceipt.get(req.params.id)), alreadyConfirmed: true });
+    trackAction(req, "production_receipt.confirmed", req.params.id, { entityType: "production_receipt" });
+    void mrpRecomputeAll((req.user as any)?.userId).catch(() => {});
+    res.json(flipped);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post("/production-receipts/:id/cancel", authMiddleware, async (req, res) => {
+  try {
+    const flipped = await ProductionReceipt.flipToCancelled(req.params.id, req.user!.userId);
+    if (!flipped) return res.json({ ...(await ProductionReceipt.get(req.params.id)), alreadyCancelled: true });
+    trackAction(req, "production_receipt.cancelled", req.params.id, { entityType: "production_receipt" });
+    res.json(flipped);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.put("/production-receipts/:id", authMiddleware, async (req, res) => {
+  try {
+    const current = await ProductionReceipt.get(req.params.id);
+    if (!current) return res.status(404).json({ error: "Production receipt not found" });
+    if (current.status !== "draft") return res.status(400).json({ error: "Only draft receipts can be edited" });
+    const item = await ProductionReceipt.update(req.params.id, req.body);
+    res.json(item);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+router.delete("/production-receipts/:id", authMiddleware, async (req, res) => {
+  try {
+    const current = await ProductionReceipt.get(req.params.id);
+    if (!current) return res.status(404).json({ error: "Production receipt not found" });
+    if (current.status !== "draft") return res.status(400).json({ error: "Only draft receipts can be deleted" });
+    await ProductionReceipt.remove(req.params.id);
+    res.json({ success: true });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ===================== MANUFACTURING: MRP PLAN =====================
+router.get("/mrp-plan", authMiddleware, async (req, res) => {
+  try {
+    const productId = req.query.productId as string | undefined;
+    const plans = await MaterialPlan.list(effectiveListScope(req));
+    res.json(productId ? plans.filter((p) => p.productId === productId) : plans);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.get("/mrp-plan/:productId", authMiddleware, async (req, res) => {
+  try {
+    const plan = await MaterialPlan.getLatestForProduct(req.user!.userId, req.params.productId);
+    if (!plan) return res.status(404).json({ error: "No material plan for this product" });
+    res.json(plan);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+router.post("/mrp-plan/recompute", authMiddleware, async (req, res) => {
+  try {
+    const result = await mrpRecomputeAll(req.user!.userId);
+    res.json({ computedDate: result.computedDate, count: result.count, failures: result.failures });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});

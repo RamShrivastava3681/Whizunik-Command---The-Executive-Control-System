@@ -46,7 +46,15 @@ export interface MarketplacePickList {
   reservedAt: string;
   packedAt: string | null;
   packedBy: string | null;
-  lines: { lineNo: number; name: string; sku: string | null; marketplaceSku: string; quantity: number; pickedBy: string | null; pickedAt: string | null }[];
+  lines: {
+    lineNo: number;
+    name: string;
+    sku: string | null;
+    marketplaceSku: string;
+    quantity: number;
+    pickedBy: string | null;
+    pickedAt: string | null;
+  }[];
 }
 
 export type MarketplacePackingAction =
@@ -586,29 +594,81 @@ const api = {
       api.post<any>(`/goods-sales-orders/${id}/checker-approve`, { action, notes }),
     reserveMarketplace: (id: string, locationId: string) =>
       api.post<{ shortages: { sku: string; required: number; available: number }[] }>(
-        `/goods-sales-orders/${encodeURIComponent(id)}/marketplace-reserve`, { location_id: locationId },
+        `/goods-sales-orders/${encodeURIComponent(id)}/marketplace-reserve`,
+        { location_id: locationId },
       ),
     marketplacePickList: (id: string) =>
-      api.get<MarketplacePickList>(`/goods-sales-orders/${encodeURIComponent(id)}/marketplace-pick-list`).then(camelizeResponse),
+      api
+        .get<MarketplacePickList>(
+          `/goods-sales-orders/${encodeURIComponent(id)}/marketplace-pick-list`,
+        )
+        .then(camelizeResponse),
     confirmMarketplaceWork: (id: string, action: MarketplacePackingAction) =>
-      api.post<MarketplacePickList>(`/goods-sales-orders/${encodeURIComponent(id)}/marketplace-pick-list`, action).then(camelizeResponse),
-    dispatchMarketplace: (id: string, data: { reservedAt: string; packedAt: string; courier: string; awb: string; carrierCode?: string; independentShipping?: boolean }) =>
+      api
+        .post<MarketplacePickList>(
+          `/goods-sales-orders/${encodeURIComponent(id)}/marketplace-pick-list`,
+          action,
+        )
+        .then(camelizeResponse),
+    dispatchMarketplace: (
+      id: string,
+      data: {
+        reservedAt: string;
+        packedAt: string;
+        courier: string;
+        awb: string;
+        carrierCode?: string;
+        independentShipping?: boolean;
+      },
+    ) =>
       api.post<{ id: string; number: string; courier: string; awb: string }>(
-        `/goods-sales-orders/${encodeURIComponent(id)}/marketplace-dispatch`, data),
-    amazonConfirmation: (id: string) => api.get<{
-      enabled: boolean; hasSnapshot: boolean; state: string | null; courier: string; awb: string; carrierCode: string;
-      error: string | null; requestId: string | null; attempts: number;
-      deliveryEnabled: boolean;
-      delivery: { outcome: string; checkedAt: string; message: string; packageStatus: string | null } | null;
-    }>(`/goods-sales-orders/${encodeURIComponent(id)}/amazon-confirmation`).then(camelizeResponse),
-    sendAmazonConfirmation: (id: string, input: { courier: string; awb: string; carrierCode: string; independentShipping: boolean }) =>
-      api.post<{ state: string; error: string | null }>(`/goods-sales-orders/${encodeURIComponent(id)}/amazon-confirmation`, input),
-    checkAmazonDelivery: (id: string) => api.post<{ outcome: string; message: string }>(
-      `/goods-sales-orders/${encodeURIComponent(id)}/amazon-delivery-check`, {}),
+        `/goods-sales-orders/${encodeURIComponent(id)}/marketplace-dispatch`,
+        data,
+      ),
+    amazonConfirmation: (id: string) =>
+      api
+        .get<{
+          enabled: boolean;
+          hasSnapshot: boolean;
+          state: string | null;
+          courier: string;
+          awb: string;
+          carrierCode: string;
+          error: string | null;
+          requestId: string | null;
+          attempts: number;
+          deliveryEnabled: boolean;
+          delivery: {
+            outcome: string;
+            checkedAt: string;
+            message: string;
+            packageStatus: string | null;
+          } | null;
+        }>(`/goods-sales-orders/${encodeURIComponent(id)}/amazon-confirmation`)
+        .then(camelizeResponse),
+    sendAmazonConfirmation: (
+      id: string,
+      input: { courier: string; awb: string; carrierCode: string; independentShipping: boolean },
+    ) =>
+      api.post<{ state: string; error: string | null }>(
+        `/goods-sales-orders/${encodeURIComponent(id)}/amazon-confirmation`,
+        input,
+      ),
+    checkAmazonDelivery: (id: string) =>
+      api.post<{ outcome: string; message: string }>(
+        `/goods-sales-orders/${encodeURIComponent(id)}/amazon-delivery-check`,
+        {},
+      ),
     checkStock: (id: string, locationId?: string) =>
-      api.get<{ sufficient: boolean; shortLines: SalesOrderStockLine[]; lineChecks: SalesOrderStockLine[] }>(
-        `/goods-sales-orders/${id}/stock-check${locationId ? `?locationId=${encodeURIComponent(locationId)}` : ""}`,
-      ).then(camelizeResponse),
+      api
+        .get<{
+          sufficient: boolean;
+          shortLines: SalesOrderStockLine[];
+          lineChecks: SalesOrderStockLine[];
+        }>(
+          `/goods-sales-orders/${id}/stock-check${locationId ? `?locationId=${encodeURIComponent(locationId)}` : ""}`,
+        )
+        .then(camelizeResponse),
   },
 
   // Public document approvals (tokenised links emailed to debtors/checkers)
@@ -762,14 +822,45 @@ const api = {
       api.put<any>("/amazon/refunds/check-existence", { amazonOrderId }),
   },
   amazonSettlements: {
-    reports: () => api.get<{ reportId: string; from: string | null; to: string | null }[]>("/amazon/finance/settlement-reports").then(camelizeResponse),
-    previewOrder: (orderId: string, reportId: string) => api.post<{
-      id: string; reportId: string; settlementId: string; externalOrderId: string; soNumber: string;
-      depositDate: string; payoutPaise: number; grossPaise: number; netPaise: number; feesPaise: number;
-      otherOrderAdjustmentsPaise: number; accountAdjustmentsPaise: number;
-    }>(`/amazon/finance/orders/${encodeURIComponent(orderId)}/settlement-preview`, { reportId }).then(camelizeResponse),
-    matchOrder: (orderId: string, input: { evidenceId: string; amount: string; creditedOn: string; reference: string; bankCreditVerified: boolean }) =>
-      api.post<{ bankReference: string; settlementId: string; matchedAt: string }>(`/amazon/finance/orders/${encodeURIComponent(orderId)}/settlement-match`, input).then(camelizeResponse),
+    reports: () =>
+      api
+        .get<{ reportId: string; from: string | null; to: string | null }[]>(
+          "/amazon/finance/settlement-reports",
+        )
+        .then(camelizeResponse),
+    previewOrder: (orderId: string, reportId: string) =>
+      api
+        .post<{
+          id: string;
+          reportId: string;
+          settlementId: string;
+          externalOrderId: string;
+          soNumber: string;
+          depositDate: string;
+          payoutPaise: number;
+          grossPaise: number;
+          netPaise: number;
+          feesPaise: number;
+          otherOrderAdjustmentsPaise: number;
+          accountAdjustmentsPaise: number;
+        }>(`/amazon/finance/orders/${encodeURIComponent(orderId)}/settlement-preview`, { reportId })
+        .then(camelizeResponse),
+    matchOrder: (
+      orderId: string,
+      input: {
+        evidenceId: string;
+        amount: string;
+        creditedOn: string;
+        reference: string;
+        bankCreditVerified: boolean;
+      },
+    ) =>
+      api
+        .post<{ bankReference: string; settlementId: string; matchedAt: string }>(
+          `/amazon/finance/orders/${encodeURIComponent(orderId)}/settlement-match`,
+          input,
+        )
+        .then(camelizeResponse),
     list: (clientId?: string) =>
       api
         .get<any[]>(
@@ -1364,7 +1455,7 @@ const api = {
       const combinedSignal =
         signal && timeoutSignal && "any" in AbortSignal
           ? AbortSignal.any([signal, timeoutSignal])
-          : signal ?? timeoutSignal;
+          : (signal ?? timeoutSignal);
       return request<any>(`/command-summary${toQuery(query)}`, {
         signal: combinedSignal,
       }).then(camelizeResponse);
@@ -1375,8 +1466,11 @@ const api = {
   documents: {
     get: (docType: string, docId: string) =>
       api.get<any>(`/documents/${docType}/${encodeURIComponent(docId)}`),
-    addComment: (docType: string, docId: string, data: { text: string; docNumber?: string | null }) =>
-      api.post<any>(`/timeline/${docType}/${encodeURIComponent(docId)}`, data),
+    addComment: (
+      docType: string,
+      docId: string,
+      data: { text: string; docNumber?: string | null },
+    ) => api.post<any>(`/timeline/${docType}/${encodeURIComponent(docId)}`, data),
   },
 
   // Month-End Marketplace Register (Phase 4)
@@ -1388,7 +1482,13 @@ const api = {
   // Auto-prepared Tally Batches (Phase 4)
   tallyAutoBatches: {
     list: () =>
-      api.get<{ attention: any[]; ready: any[]; exported: any[]; total: number; needsAttentionCount: number }>("/tally/auto-batches"),
+      api.get<{
+        attention: any[];
+        ready: any[];
+        exported: any[];
+        total: number;
+        needsAttentionCount: number;
+      }>("/tally/auto-batches"),
   },
 
   // Forecast
@@ -1711,6 +1811,87 @@ const api = {
             }>;
           },
       ),
+
+    // Manufacturing — Bill of Materials, Work Centers, Routings, Work Orders,
+    // Material Issues, Production Receipts and MRP.
+    manufacturing: {
+      // BOMs
+      boms: {
+        list: () => api.get<any[]>("/boms").then(camelizeResponse),
+        get: (id: string) => api.get<any>(`/boms/${id}`).then(camelizeResponse),
+        create: (data: any) => api.post<any>("/boms", data).then(camelizeResponse),
+        update: (id: string, data: any) => api.put<any>(`/boms/${id}`, data).then(camelizeResponse),
+        delete: (id: string) => api.delete(`/boms/${id}`),
+        activate: (id: string) => api.post<any>(`/boms/${id}/activate`, {}).then(camelizeResponse),
+      },
+      // Work Centers
+      workCenters: {
+        list: () => api.get<any[]>("/work-centers").then(camelizeResponse),
+        get: (id: string) => api.get<any>(`/work-centers/${id}`).then(camelizeResponse),
+        create: (data: any) => api.post<any>("/work-centers", data).then(camelizeResponse),
+        update: (id: string, data: any) =>
+          api.put<any>(`/work-centers/${id}`, data).then(camelizeResponse),
+        delete: (id: string) => api.delete(`/work-centers/${id}`),
+      },
+      // Routings
+      routings: {
+        list: () => api.get<any[]>("/routings").then(camelizeResponse),
+        get: (id: string) => api.get<any>(`/routings/${id}`).then(camelizeResponse),
+        create: (data: any) => api.post<any>("/routings", data).then(camelizeResponse),
+        update: (id: string, data: any) =>
+          api.put<any>(`/routings/${id}`, data).then(camelizeResponse),
+        delete: (id: string) => api.delete(`/routings/${id}`),
+      },
+      // Work Orders
+      workOrders: {
+        list: () => api.get<any[]>("/work-orders").then(camelizeResponse),
+        get: (id: string) => api.get<any>(`/work-orders/${id}`).then(camelizeResponse),
+        create: (data: any) => api.post<any>("/work-orders", data).then(camelizeResponse),
+        update: (id: string, data: any) =>
+          api.put<any>(`/work-orders/${id}`, data).then(camelizeResponse),
+        delete: (id: string) => api.delete(`/work-orders/${id}`),
+        release: (id: string) =>
+          api.post<any>(`/work-orders/${id}/release`, {}).then(camelizeResponse),
+        start: (id: string) => api.post<any>(`/work-orders/${id}/start`, {}).then(camelizeResponse),
+        complete: (id: string) =>
+          api.post<any>(`/work-orders/${id}/complete`, {}).then(camelizeResponse),
+        cancel: (id: string) =>
+          api.post<any>(`/work-orders/${id}/cancel`, {}).then(camelizeResponse),
+      },
+      // Material Issues
+      materialIssues: {
+        list: () => api.get<any[]>("/material-issues").then(camelizeResponse),
+        get: (id: string) => api.get<any>(`/material-issues/${id}`).then(camelizeResponse),
+        create: (data: any) => api.post<any>("/material-issues", data).then(camelizeResponse),
+        update: (id: string, data: any) =>
+          api.put<any>(`/material-issues/${id}`, data).then(camelizeResponse),
+        delete: (id: string) => api.delete(`/material-issues/${id}`),
+        confirm: (id: string) =>
+          api.post<any>(`/material-issues/${id}/confirm`, {}).then(camelizeResponse),
+        cancel: (id: string) =>
+          api.post<any>(`/material-issues/${id}/cancel`, {}).then(camelizeResponse),
+      },
+      // Production Receipts
+      productionReceipts: {
+        list: () => api.get<any[]>("/production-receipts").then(camelizeResponse),
+        get: (id: string) => api.get<any>(`/production-receipts/${id}`).then(camelizeResponse),
+        create: (data: any) => api.post<any>("/production-receipts", data).then(camelizeResponse),
+        update: (id: string, data: any) =>
+          api.put<any>(`/production-receipts/${id}`, data).then(camelizeResponse),
+        delete: (id: string) => api.delete(`/production-receipts/${id}`),
+        confirm: (id: string) =>
+          api.post<any>(`/production-receipts/${id}/confirm`, {}).then(camelizeResponse),
+        cancel: (id: string) =>
+          api.post<any>(`/production-receipts/${id}/cancel`, {}).then(camelizeResponse),
+      },
+      // MRP Plan
+      mrpPlan: {
+        list: () => api.get<any[]>("/mrp-plan").then(camelizeResponse),
+        forProduct: (productId: string) =>
+          api.get<any>(`/mrp-plan/${encodeURIComponent(productId)}`).then(camelizeResponse),
+        recompute: () => api.post<any>("/mrp-plan/recompute", {}).then(camelizeResponse),
+      },
+    },
   },
 };
 

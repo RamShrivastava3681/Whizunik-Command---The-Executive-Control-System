@@ -55,7 +55,7 @@ describe("command-summary.service", () => {
       id: "u-1",
       email: "priya@adventra.in",
       contactName: "Priya Sharma",
-      companyName: "Adventra Enterprises",
+      companyName: "Whizunik Command Enterprises",
     });
 
     vi.spyOn(Tally, "getConfig").mockResolvedValue(null);
@@ -94,7 +94,7 @@ describe("command-summary.service", () => {
       limit: 5,
     });
 
-    expect(summary.companyName).toBe("Adventra Enterprises");
+    expect(summary.companyName).toBe("Whizunik Command Enterprises");
     expect(summary.userGreetingName).toBe("Priya Sharma");
     expect(summary.actions).toHaveLength(5);
     expect(summary.totalOpenActions).toBe(8);

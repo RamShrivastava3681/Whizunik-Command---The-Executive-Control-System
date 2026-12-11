@@ -24,6 +24,7 @@ import { Route as AppAmazonReturnsSettlementRouteImport } from './app.amazon-ret
 import { Route as AppAmazonSimulatorRouteImport } from './app.amazon-simulator'
 import { Route as AppAmazonSkuMappingsRouteImport } from './app.amazon-sku-mappings'
 import { Route as AppBalanceSheetRouteImport } from './app.balance-sheet'
+import { Route as AppBomsRouteImport } from './app.boms'
 import { Route as AppBulkPaymentsRouteImport } from './app.bulk-payments'
 import { Route as AppCashFlowRouteImport } from './app.cash-flow'
 import { Route as AppCheckerRouteImport } from './app.checker'
@@ -43,11 +44,15 @@ import { Route as AppForecastRouteImport } from './app.forecast'
 import { Route as AppGrnRouteImport } from './app.grn'
 import { Route as AppInventoryRouteImport } from './app.inventory'
 import { Route as AppInvoicesRouteImport } from './app.invoices'
+import { Route as AppManufacturingRouteImport } from './app.manufacturing'
 import { Route as AppMarketplaceRouteImport } from './app.marketplace'
 import { Route as AppMarketplaceMonthEndRouteImport } from './app.marketplace-month-end'
+import { Route as AppMaterialIssuesRouteImport } from './app.material-issues'
+import { Route as AppMrpPlanRouteImport } from './app.mrp-plan'
 import { Route as AppMyntraDashboardRouteImport } from './app.myntra-dashboard'
 import { Route as AppNotesRouteImport } from './app.notes'
 import { Route as AppProcurementWorkbenchRouteImport } from './app.procurement-workbench'
+import { Route as AppProductionReceiptsRouteImport } from './app.production-receipts'
 import { Route as AppProductsRouteImport } from './app.products'
 import { Route as AppProfileRouteImport } from './app.profile'
 import { Route as AppProformasRouteImport } from './app.proformas'
@@ -58,6 +63,7 @@ import { Route as AppRemindersRouteImport } from './app.reminders'
 import { Route as AppReportingRouteImport } from './app.reporting'
 import { Route as AppReportsRouteImport } from './app.reports'
 import { Route as AppRequestsRouteImport } from './app.requests'
+import { Route as AppRoutingsRouteImport } from './app.routings'
 import { Route as AppSalesOrdersRouteImport } from './app.sales-orders'
 import { Route as AppSalesWorkbenchRouteImport } from './app.sales-workbench'
 import { Route as AppSampleDistributionRouteImport } from './app.sample-distribution'
@@ -72,6 +78,8 @@ import { Route as AppTemplateRouteImport } from './app.template'
 import { Route as AppVendorsRouteImport } from './app.vendors'
 import { Route as AppWarehouseRouteImport } from './app.warehouse'
 import { Route as AppWarehouseWorkbenchRouteImport } from './app.warehouse-workbench'
+import { Route as AppWorkCentersRouteImport } from './app.work-centers'
+import { Route as AppWorkOrdersRouteImport } from './app.work-orders'
 import { Route as AppWorkspaceRouteImport } from './app.workspace'
 import { Route as ApproveTokenRouteImport } from './approve.$token'
 import { Route as NoaTokenRouteImport } from './noa.$token'
@@ -157,6 +165,11 @@ const AppAmazonSkuMappingsRoute = AppAmazonSkuMappingsRouteImport.update({
 const AppBalanceSheetRoute = AppBalanceSheetRouteImport.update({
   id: '/balance-sheet',
   path: '/balance-sheet',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBomsRoute = AppBomsRouteImport.update({
+  id: '/boms',
+  path: '/boms',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBulkPaymentsRoute = AppBulkPaymentsRouteImport.update({
@@ -255,6 +268,11 @@ const AppInvoicesRoute = AppInvoicesRouteImport.update({
   path: '/invoices',
   getParentRoute: () => AppRoute,
 } as any)
+const AppManufacturingRoute = AppManufacturingRouteImport.update({
+  id: '/manufacturing',
+  path: '/manufacturing',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppMarketplaceRoute = AppMarketplaceRouteImport.update({
   id: '/marketplace',
   path: '/marketplace',
@@ -263,6 +281,16 @@ const AppMarketplaceRoute = AppMarketplaceRouteImport.update({
 const AppMarketplaceMonthEndRoute = AppMarketplaceMonthEndRouteImport.update({
   id: '/marketplace-month-end',
   path: '/marketplace-month-end',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMaterialIssuesRoute = AppMaterialIssuesRouteImport.update({
+  id: '/material-issues',
+  path: '/material-issues',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMrpPlanRoute = AppMrpPlanRouteImport.update({
+  id: '/mrp-plan',
+  path: '/mrp-plan',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMyntraDashboardRoute = AppMyntraDashboardRouteImport.update({
@@ -278,6 +306,11 @@ const AppNotesRoute = AppNotesRouteImport.update({
 const AppProcurementWorkbenchRoute = AppProcurementWorkbenchRouteImport.update({
   id: '/procurement-workbench',
   path: '/procurement-workbench',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProductionReceiptsRoute = AppProductionReceiptsRouteImport.update({
+  id: '/production-receipts',
+  path: '/production-receipts',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProductsRoute = AppProductsRouteImport.update({
@@ -328,6 +361,11 @@ const AppReportsRoute = AppReportsRouteImport.update({
 const AppRequestsRoute = AppRequestsRouteImport.update({
   id: '/requests',
   path: '/requests',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRoutingsRoute = AppRoutingsRouteImport.update({
+  id: '/routings',
+  path: '/routings',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSalesOrdersRoute = AppSalesOrdersRouteImport.update({
@@ -400,6 +438,16 @@ const AppWarehouseWorkbenchRoute = AppWarehouseWorkbenchRouteImport.update({
   path: '/warehouse-workbench',
   getParentRoute: () => AppRoute,
 } as any)
+const AppWorkCentersRoute = AppWorkCentersRouteImport.update({
+  id: '/work-centers',
+  path: '/work-centers',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWorkOrdersRoute = AppWorkOrdersRouteImport.update({
+  id: '/work-orders',
+  path: '/work-orders',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppWorkspaceRoute = AppWorkspaceRouteImport.update({
   id: '/workspace',
   path: '/workspace',
@@ -467,6 +515,7 @@ export interface FileRoutesByFullPath {
   '/app/amazon-simulator': typeof AppAmazonSimulatorRoute
   '/app/amazon-sku-mappings': typeof AppAmazonSkuMappingsRoute
   '/app/balance-sheet': typeof AppBalanceSheetRoute
+  '/app/boms': typeof AppBomsRoute
   '/app/bulk-payments': typeof AppBulkPaymentsRoute
   '/app/cash-flow': typeof AppCashFlowRoute
   '/app/checker': typeof AppCheckerRoute
@@ -486,11 +535,15 @@ export interface FileRoutesByFullPath {
   '/app/grn': typeof AppGrnRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/invoices': typeof AppInvoicesRoute
+  '/app/manufacturing': typeof AppManufacturingRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/marketplace-month-end': typeof AppMarketplaceMonthEndRoute
+  '/app/material-issues': typeof AppMaterialIssuesRoute
+  '/app/mrp-plan': typeof AppMrpPlanRoute
   '/app/myntra-dashboard': typeof AppMyntraDashboardRoute
   '/app/notes': typeof AppNotesRoute
   '/app/procurement-workbench': typeof AppProcurementWorkbenchRoute
+  '/app/production-receipts': typeof AppProductionReceiptsRoute
   '/app/products': typeof AppProductsRoute
   '/app/profile': typeof AppProfileRoute
   '/app/proformas': typeof AppProformasRoute
@@ -501,6 +554,7 @@ export interface FileRoutesByFullPath {
   '/app/reporting': typeof AppReportingRouteWithChildren
   '/app/reports': typeof AppReportsRoute
   '/app/requests': typeof AppRequestsRoute
+  '/app/routings': typeof AppRoutingsRoute
   '/app/sales-orders': typeof AppSalesOrdersRoute
   '/app/sales-workbench': typeof AppSalesWorkbenchRoute
   '/app/sample-distribution': typeof AppSampleDistributionRoute
@@ -515,6 +569,8 @@ export interface FileRoutesByFullPath {
   '/app/vendors': typeof AppVendorsRoute
   '/app/warehouse': typeof AppWarehouseRoute
   '/app/warehouse-workbench': typeof AppWarehouseWorkbenchRoute
+  '/app/work-centers': typeof AppWorkCentersRoute
+  '/app/work-orders': typeof AppWorkOrdersRoute
   '/app/workspace': typeof AppWorkspaceRoute
   '/approve/$token': typeof ApproveTokenRoute
   '/noa/$token': typeof NoaTokenRoute
@@ -542,6 +598,7 @@ export interface FileRoutesByTo {
   '/app/amazon-simulator': typeof AppAmazonSimulatorRoute
   '/app/amazon-sku-mappings': typeof AppAmazonSkuMappingsRoute
   '/app/balance-sheet': typeof AppBalanceSheetRoute
+  '/app/boms': typeof AppBomsRoute
   '/app/bulk-payments': typeof AppBulkPaymentsRoute
   '/app/cash-flow': typeof AppCashFlowRoute
   '/app/checker': typeof AppCheckerRoute
@@ -561,11 +618,15 @@ export interface FileRoutesByTo {
   '/app/grn': typeof AppGrnRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/invoices': typeof AppInvoicesRoute
+  '/app/manufacturing': typeof AppManufacturingRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/marketplace-month-end': typeof AppMarketplaceMonthEndRoute
+  '/app/material-issues': typeof AppMaterialIssuesRoute
+  '/app/mrp-plan': typeof AppMrpPlanRoute
   '/app/myntra-dashboard': typeof AppMyntraDashboardRoute
   '/app/notes': typeof AppNotesRoute
   '/app/procurement-workbench': typeof AppProcurementWorkbenchRoute
+  '/app/production-receipts': typeof AppProductionReceiptsRoute
   '/app/products': typeof AppProductsRoute
   '/app/profile': typeof AppProfileRoute
   '/app/proformas': typeof AppProformasRoute
@@ -575,6 +636,7 @@ export interface FileRoutesByTo {
   '/app/reminders': typeof AppRemindersRoute
   '/app/reports': typeof AppReportsRoute
   '/app/requests': typeof AppRequestsRoute
+  '/app/routings': typeof AppRoutingsRoute
   '/app/sales-orders': typeof AppSalesOrdersRoute
   '/app/sales-workbench': typeof AppSalesWorkbenchRoute
   '/app/sample-distribution': typeof AppSampleDistributionRoute
@@ -589,6 +651,8 @@ export interface FileRoutesByTo {
   '/app/vendors': typeof AppVendorsRoute
   '/app/warehouse': typeof AppWarehouseRoute
   '/app/warehouse-workbench': typeof AppWarehouseWorkbenchRoute
+  '/app/work-centers': typeof AppWorkCentersRoute
+  '/app/work-orders': typeof AppWorkOrdersRoute
   '/app/workspace': typeof AppWorkspaceRoute
   '/approve/$token': typeof ApproveTokenRoute
   '/noa/$token': typeof NoaTokenRoute
@@ -617,6 +681,7 @@ export interface FileRoutesById {
   '/app/amazon-simulator': typeof AppAmazonSimulatorRoute
   '/app/amazon-sku-mappings': typeof AppAmazonSkuMappingsRoute
   '/app/balance-sheet': typeof AppBalanceSheetRoute
+  '/app/boms': typeof AppBomsRoute
   '/app/bulk-payments': typeof AppBulkPaymentsRoute
   '/app/cash-flow': typeof AppCashFlowRoute
   '/app/checker': typeof AppCheckerRoute
@@ -636,11 +701,15 @@ export interface FileRoutesById {
   '/app/grn': typeof AppGrnRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/invoices': typeof AppInvoicesRoute
+  '/app/manufacturing': typeof AppManufacturingRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/marketplace-month-end': typeof AppMarketplaceMonthEndRoute
+  '/app/material-issues': typeof AppMaterialIssuesRoute
+  '/app/mrp-plan': typeof AppMrpPlanRoute
   '/app/myntra-dashboard': typeof AppMyntraDashboardRoute
   '/app/notes': typeof AppNotesRoute
   '/app/procurement-workbench': typeof AppProcurementWorkbenchRoute
+  '/app/production-receipts': typeof AppProductionReceiptsRoute
   '/app/products': typeof AppProductsRoute
   '/app/profile': typeof AppProfileRoute
   '/app/proformas': typeof AppProformasRoute
@@ -651,6 +720,7 @@ export interface FileRoutesById {
   '/app/reporting': typeof AppReportingRouteWithChildren
   '/app/reports': typeof AppReportsRoute
   '/app/requests': typeof AppRequestsRoute
+  '/app/routings': typeof AppRoutingsRoute
   '/app/sales-orders': typeof AppSalesOrdersRoute
   '/app/sales-workbench': typeof AppSalesWorkbenchRoute
   '/app/sample-distribution': typeof AppSampleDistributionRoute
@@ -665,6 +735,8 @@ export interface FileRoutesById {
   '/app/vendors': typeof AppVendorsRoute
   '/app/warehouse': typeof AppWarehouseRoute
   '/app/warehouse-workbench': typeof AppWarehouseWorkbenchRoute
+  '/app/work-centers': typeof AppWorkCentersRoute
+  '/app/work-orders': typeof AppWorkOrdersRoute
   '/app/workspace': typeof AppWorkspaceRoute
   '/approve/$token': typeof ApproveTokenRoute
   '/noa/$token': typeof NoaTokenRoute
@@ -694,6 +766,7 @@ export interface FileRouteTypes {
     | '/app/amazon-simulator'
     | '/app/amazon-sku-mappings'
     | '/app/balance-sheet'
+    | '/app/boms'
     | '/app/bulk-payments'
     | '/app/cash-flow'
     | '/app/checker'
@@ -713,11 +786,15 @@ export interface FileRouteTypes {
     | '/app/grn'
     | '/app/inventory'
     | '/app/invoices'
+    | '/app/manufacturing'
     | '/app/marketplace'
     | '/app/marketplace-month-end'
+    | '/app/material-issues'
+    | '/app/mrp-plan'
     | '/app/myntra-dashboard'
     | '/app/notes'
     | '/app/procurement-workbench'
+    | '/app/production-receipts'
     | '/app/products'
     | '/app/profile'
     | '/app/proformas'
@@ -728,6 +805,7 @@ export interface FileRouteTypes {
     | '/app/reporting'
     | '/app/reports'
     | '/app/requests'
+    | '/app/routings'
     | '/app/sales-orders'
     | '/app/sales-workbench'
     | '/app/sample-distribution'
@@ -742,6 +820,8 @@ export interface FileRouteTypes {
     | '/app/vendors'
     | '/app/warehouse'
     | '/app/warehouse-workbench'
+    | '/app/work-centers'
+    | '/app/work-orders'
     | '/app/workspace'
     | '/approve/$token'
     | '/noa/$token'
@@ -769,6 +849,7 @@ export interface FileRouteTypes {
     | '/app/amazon-simulator'
     | '/app/amazon-sku-mappings'
     | '/app/balance-sheet'
+    | '/app/boms'
     | '/app/bulk-payments'
     | '/app/cash-flow'
     | '/app/checker'
@@ -788,11 +869,15 @@ export interface FileRouteTypes {
     | '/app/grn'
     | '/app/inventory'
     | '/app/invoices'
+    | '/app/manufacturing'
     | '/app/marketplace'
     | '/app/marketplace-month-end'
+    | '/app/material-issues'
+    | '/app/mrp-plan'
     | '/app/myntra-dashboard'
     | '/app/notes'
     | '/app/procurement-workbench'
+    | '/app/production-receipts'
     | '/app/products'
     | '/app/profile'
     | '/app/proformas'
@@ -802,6 +887,7 @@ export interface FileRouteTypes {
     | '/app/reminders'
     | '/app/reports'
     | '/app/requests'
+    | '/app/routings'
     | '/app/sales-orders'
     | '/app/sales-workbench'
     | '/app/sample-distribution'
@@ -816,6 +902,8 @@ export interface FileRouteTypes {
     | '/app/vendors'
     | '/app/warehouse'
     | '/app/warehouse-workbench'
+    | '/app/work-centers'
+    | '/app/work-orders'
     | '/app/workspace'
     | '/approve/$token'
     | '/noa/$token'
@@ -843,6 +931,7 @@ export interface FileRouteTypes {
     | '/app/amazon-simulator'
     | '/app/amazon-sku-mappings'
     | '/app/balance-sheet'
+    | '/app/boms'
     | '/app/bulk-payments'
     | '/app/cash-flow'
     | '/app/checker'
@@ -862,11 +951,15 @@ export interface FileRouteTypes {
     | '/app/grn'
     | '/app/inventory'
     | '/app/invoices'
+    | '/app/manufacturing'
     | '/app/marketplace'
     | '/app/marketplace-month-end'
+    | '/app/material-issues'
+    | '/app/mrp-plan'
     | '/app/myntra-dashboard'
     | '/app/notes'
     | '/app/procurement-workbench'
+    | '/app/production-receipts'
     | '/app/products'
     | '/app/profile'
     | '/app/proformas'
@@ -877,6 +970,7 @@ export interface FileRouteTypes {
     | '/app/reporting'
     | '/app/reports'
     | '/app/requests'
+    | '/app/routings'
     | '/app/sales-orders'
     | '/app/sales-workbench'
     | '/app/sample-distribution'
@@ -891,6 +985,8 @@ export interface FileRouteTypes {
     | '/app/vendors'
     | '/app/warehouse'
     | '/app/warehouse-workbench'
+    | '/app/work-centers'
+    | '/app/work-orders'
     | '/app/workspace'
     | '/approve/$token'
     | '/noa/$token'
@@ -1016,6 +1112,13 @@ declare module '@tanstack/react-router' {
       path: '/balance-sheet'
       fullPath: '/app/balance-sheet'
       preLoaderRoute: typeof AppBalanceSheetRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/boms': {
+      id: '/app/boms'
+      path: '/boms'
+      fullPath: '/app/boms'
+      preLoaderRoute: typeof AppBomsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/bulk-payments': {
@@ -1151,6 +1254,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppInvoicesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/manufacturing': {
+      id: '/app/manufacturing'
+      path: '/manufacturing'
+      fullPath: '/app/manufacturing'
+      preLoaderRoute: typeof AppManufacturingRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/marketplace': {
       id: '/app/marketplace'
       path: '/marketplace'
@@ -1163,6 +1273,20 @@ declare module '@tanstack/react-router' {
       path: '/marketplace-month-end'
       fullPath: '/app/marketplace-month-end'
       preLoaderRoute: typeof AppMarketplaceMonthEndRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/material-issues': {
+      id: '/app/material-issues'
+      path: '/material-issues'
+      fullPath: '/app/material-issues'
+      preLoaderRoute: typeof AppMaterialIssuesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/mrp-plan': {
+      id: '/app/mrp-plan'
+      path: '/mrp-plan'
+      fullPath: '/app/mrp-plan'
+      preLoaderRoute: typeof AppMrpPlanRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/myntra-dashboard': {
@@ -1184,6 +1308,13 @@ declare module '@tanstack/react-router' {
       path: '/procurement-workbench'
       fullPath: '/app/procurement-workbench'
       preLoaderRoute: typeof AppProcurementWorkbenchRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/production-receipts': {
+      id: '/app/production-receipts'
+      path: '/production-receipts'
+      fullPath: '/app/production-receipts'
+      preLoaderRoute: typeof AppProductionReceiptsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/products': {
@@ -1254,6 +1385,13 @@ declare module '@tanstack/react-router' {
       path: '/requests'
       fullPath: '/app/requests'
       preLoaderRoute: typeof AppRequestsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/routings': {
+      id: '/app/routings'
+      path: '/routings'
+      fullPath: '/app/routings'
+      preLoaderRoute: typeof AppRoutingsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/sales-orders': {
@@ -1352,6 +1490,20 @@ declare module '@tanstack/react-router' {
       path: '/warehouse-workbench'
       fullPath: '/app/warehouse-workbench'
       preLoaderRoute: typeof AppWarehouseWorkbenchRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/work-centers': {
+      id: '/app/work-centers'
+      path: '/work-centers'
+      fullPath: '/app/work-centers'
+      preLoaderRoute: typeof AppWorkCentersRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/work-orders': {
+      id: '/app/work-orders'
+      path: '/work-orders'
+      fullPath: '/app/work-orders'
+      preLoaderRoute: typeof AppWorkOrdersRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/workspace': {
@@ -1454,6 +1606,7 @@ interface AppRouteChildren {
   AppAmazonSimulatorRoute: typeof AppAmazonSimulatorRoute
   AppAmazonSkuMappingsRoute: typeof AppAmazonSkuMappingsRoute
   AppBalanceSheetRoute: typeof AppBalanceSheetRoute
+  AppBomsRoute: typeof AppBomsRoute
   AppBulkPaymentsRoute: typeof AppBulkPaymentsRoute
   AppCashFlowRoute: typeof AppCashFlowRoute
   AppCheckerRoute: typeof AppCheckerRoute
@@ -1473,11 +1626,15 @@ interface AppRouteChildren {
   AppGrnRoute: typeof AppGrnRoute
   AppInventoryRoute: typeof AppInventoryRoute
   AppInvoicesRoute: typeof AppInvoicesRoute
+  AppManufacturingRoute: typeof AppManufacturingRoute
   AppMarketplaceRoute: typeof AppMarketplaceRoute
   AppMarketplaceMonthEndRoute: typeof AppMarketplaceMonthEndRoute
+  AppMaterialIssuesRoute: typeof AppMaterialIssuesRoute
+  AppMrpPlanRoute: typeof AppMrpPlanRoute
   AppMyntraDashboardRoute: typeof AppMyntraDashboardRoute
   AppNotesRoute: typeof AppNotesRoute
   AppProcurementWorkbenchRoute: typeof AppProcurementWorkbenchRoute
+  AppProductionReceiptsRoute: typeof AppProductionReceiptsRoute
   AppProductsRoute: typeof AppProductsRoute
   AppProfileRoute: typeof AppProfileRoute
   AppProformasRoute: typeof AppProformasRoute
@@ -1488,6 +1645,7 @@ interface AppRouteChildren {
   AppReportingRoute: typeof AppReportingRouteWithChildren
   AppReportsRoute: typeof AppReportsRoute
   AppRequestsRoute: typeof AppRequestsRoute
+  AppRoutingsRoute: typeof AppRoutingsRoute
   AppSalesOrdersRoute: typeof AppSalesOrdersRoute
   AppSalesWorkbenchRoute: typeof AppSalesWorkbenchRoute
   AppSampleDistributionRoute: typeof AppSampleDistributionRoute
@@ -1502,6 +1660,8 @@ interface AppRouteChildren {
   AppVendorsRoute: typeof AppVendorsRoute
   AppWarehouseRoute: typeof AppWarehouseRoute
   AppWarehouseWorkbenchRoute: typeof AppWarehouseWorkbenchRoute
+  AppWorkCentersRoute: typeof AppWorkCentersRoute
+  AppWorkOrdersRoute: typeof AppWorkOrdersRoute
   AppWorkspaceRoute: typeof AppWorkspaceRoute
   AppChallanDispatchIdRoute: typeof AppChallanDispatchIdRoute
   AppGuidedWorkflowFlowIdRoute: typeof AppGuidedWorkflowFlowIdRoute
@@ -1523,6 +1683,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAmazonSimulatorRoute: AppAmazonSimulatorRoute,
   AppAmazonSkuMappingsRoute: AppAmazonSkuMappingsRoute,
   AppBalanceSheetRoute: AppBalanceSheetRoute,
+  AppBomsRoute: AppBomsRoute,
   AppBulkPaymentsRoute: AppBulkPaymentsRoute,
   AppCashFlowRoute: AppCashFlowRoute,
   AppCheckerRoute: AppCheckerRoute,
@@ -1542,11 +1703,15 @@ const AppRouteChildren: AppRouteChildren = {
   AppGrnRoute: AppGrnRoute,
   AppInventoryRoute: AppInventoryRoute,
   AppInvoicesRoute: AppInvoicesRoute,
+  AppManufacturingRoute: AppManufacturingRoute,
   AppMarketplaceRoute: AppMarketplaceRoute,
   AppMarketplaceMonthEndRoute: AppMarketplaceMonthEndRoute,
+  AppMaterialIssuesRoute: AppMaterialIssuesRoute,
+  AppMrpPlanRoute: AppMrpPlanRoute,
   AppMyntraDashboardRoute: AppMyntraDashboardRoute,
   AppNotesRoute: AppNotesRoute,
   AppProcurementWorkbenchRoute: AppProcurementWorkbenchRoute,
+  AppProductionReceiptsRoute: AppProductionReceiptsRoute,
   AppProductsRoute: AppProductsRoute,
   AppProfileRoute: AppProfileRoute,
   AppProformasRoute: AppProformasRoute,
@@ -1557,6 +1722,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppReportingRoute: AppReportingRouteWithChildren,
   AppReportsRoute: AppReportsRoute,
   AppRequestsRoute: AppRequestsRoute,
+  AppRoutingsRoute: AppRoutingsRoute,
   AppSalesOrdersRoute: AppSalesOrdersRoute,
   AppSalesWorkbenchRoute: AppSalesWorkbenchRoute,
   AppSampleDistributionRoute: AppSampleDistributionRoute,
@@ -1571,6 +1737,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppVendorsRoute: AppVendorsRoute,
   AppWarehouseRoute: AppWarehouseRoute,
   AppWarehouseWorkbenchRoute: AppWarehouseWorkbenchRoute,
+  AppWorkCentersRoute: AppWorkCentersRoute,
+  AppWorkOrdersRoute: AppWorkOrdersRoute,
   AppWorkspaceRoute: AppWorkspaceRoute,
   AppChallanDispatchIdRoute: AppChallanDispatchIdRoute,
   AppGuidedWorkflowFlowIdRoute: AppGuidedWorkflowFlowIdRoute,

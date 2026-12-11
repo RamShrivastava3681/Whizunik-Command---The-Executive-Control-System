@@ -420,7 +420,7 @@ export function AmazonOrderImportPage() {
                 <Input
                   id="product-name"
                   type="text"
-                  placeholder="e.g. Adventra Classic Tee"
+                  placeholder="e.g. Whizunik Command Classic Tee"
                   value={form.productName}
                   onChange={(e) =>
                     setForm({ ...form, productName: e.target.value })

@@ -405,7 +405,7 @@ export function AmazonSkuMappingsPage() {
                   <Input
                     id="product-name"
                     type="text"
-                    placeholder="e.g. Adventra Classic Tee"
+                    placeholder="e.g. Whizunik Command Classic Tee"
                     value={formValues.productName}
                     onChange={(e) =>
                       setFormValues({ ...formValues, productName: e.target.value })

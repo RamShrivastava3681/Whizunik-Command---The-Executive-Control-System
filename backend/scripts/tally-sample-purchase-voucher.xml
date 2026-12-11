@@ -22,8 +22,8 @@
             <ISINVOICE>Yes</ISINVOICE>
             <REFERENCE>PI-2026-001</REFERENCE>
             <NARRATION>Purchase voucher with supplier address</NARRATION>
-            <PARTYLEDGERNAME>Adventra Demo Supplier</PARTYLEDGERNAME>
-            <PARTYMAILINGNAME>Adventra Demo Supplier</PARTYMAILINGNAME>
+            <PARTYLEDGERNAME>Whizunik Command Demo Supplier</PARTYLEDGERNAME>
+            <PARTYMAILINGNAME>Whizunik Command Demo Supplier</PARTYMAILINGNAME>
             <PARTYGSTIN>09AAACR5055K1Z5</PARTYGSTIN>
             <PLACEOFSUPPLY>Uttar Pradesh</PLACEOFSUPPLY>
             <GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE>
@@ -34,7 +34,7 @@
             <VCHGSTSTATUSISAPPLICABLE>Yes</VCHGSTSTATUSISAPPLICABLE>
             <VCHGSTSTATUSISUNCERTAIN>Yes</VCHGSTSTATUSISUNCERTAIN>
             <LEDGERENTRIES.LIST>
-              <LEDGERNAME>Adventra Demo Supplier</LEDGERNAME>
+              <LEDGERNAME>Whizunik Command Demo Supplier</LEDGERNAME>
               <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
               <ISPARTYLEDGER>Yes</ISPARTYLEDGER>
               <AMOUNT>11800.00</AMOUNT>

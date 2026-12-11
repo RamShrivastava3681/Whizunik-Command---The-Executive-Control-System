@@ -508,7 +508,7 @@ export function FlipkartDashboardPage() {
             )}
           </div>
           <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400">
-            Flipkart Seller API integration · Adventra Sports (Flipkart India Marketplace)
+            Flipkart Seller API integration · Whizunik Command Sports (Flipkart India Marketplace)
           </p>
         </div>
 

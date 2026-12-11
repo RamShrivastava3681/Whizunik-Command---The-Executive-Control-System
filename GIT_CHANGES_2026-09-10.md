@@ -200,7 +200,7 @@ This document lists every commit from 10 September 2026 in chronological order, 
 - `backend/src/lib/document-pdf.ts` (+5/-3)
 
 **Code changes (exact diff in `buildSalesOrderTallyPdf`):**
-- Logo cell background: `doc.rect(...).fill("#111111")` → `fill(TALLY.white)` with comment “White background: the Adventra logo asset is a dark mark on transparency, so it needs a light cell to stay visible.”
+- Logo cell background: `doc.rect(...).fill("#111111")` → `fill(TALLY.white)` with comment “White background: the Whizunik Command logo asset is a dark mark on transparency, so it needs a light cell to stay visible.”
 - Fallback text color: `fillColor("#FFFFFF")` → `fillColor(TALLY.ink)` in both `catch` and `else` branches.
 - Fallback text: `sel.name` → `sel.name || " "` (avoids PDFKit error on empty string).
 - Keeps border stroke `TALLY.ink`, `logoH = max(64, leftH - rightRowsH)` logic unchanged.

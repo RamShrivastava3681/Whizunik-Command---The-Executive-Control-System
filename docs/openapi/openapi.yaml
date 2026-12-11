@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Adventra Platform API
+  title: Whizunik Command Platform API
   version: 1.0.0
-  description: "REST API for the Adventra Platform \xE2\u20AC\u201D a B2B trade finance\
+  description: "REST API for the Whizunik Command Platform \xE2\u20AC\u201D a B2B trade finance\
     \ and order\nmanagement system covering authentication, catalogue, inventory,\
     \ sales\ninvoicing, procurement, warehouse operations, accounting, cash-flow\n\
     forecasting, marketplace integrations (Amazon, Flipkart, Myntra), Tally\nexport,\
@@ -10,7 +10,7 @@ info:
     Auth: JWT in the httpOnly `auth_token` cookie or `Authorization: Bearer`.\nErrors\
     \ return `{ \"error\": \"<message>\" }`.\n"
   contact:
-    name: Adventra Platform
+    name: Whizunik Command Platform
 servers:
 - url: http://localhost:4040
   description: Local development

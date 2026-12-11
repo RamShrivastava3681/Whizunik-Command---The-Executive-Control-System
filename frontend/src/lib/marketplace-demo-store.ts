@@ -1,5 +1,5 @@
 // ===========================================================================
-// Marketplace Integration Demo Store — Adventra PoC Fixtures & State
+// Marketplace Integration Demo Store — Whizunik Command PoC Fixtures & State
 // Compliant with WhizUnik Marketplace Developer Guide (v1.0 - 6 Oct 2026)
 // ===========================================================================
 
@@ -263,7 +263,7 @@ export function buildAmazonDemoOrders(): EcommerceOrder[] {
       customerName: ["Divya Menon", "Arjun Patel", "Neha Kulkarni"][index % 3],
       customerCity: ["Kochi, KL", "Ahmedabad, GJ", "Pune, MH"][index % 3],
       sku,
-      productName: mapping?.productName ?? "Adventra Apparel",
+      productName: mapping?.productName ?? "Whizunik Command Apparel",
       variant: mapping?.variant ?? "Standard",
       quantity,
       unitPrice,
@@ -313,7 +313,7 @@ export const BASELINE_ORDERS: EcommerceOrder[] = [
     customerName: "Ananya Sen",
     customerCity: "Kolkata, WB",
     sku: "AD-TS-WHT-M",
-    productName: "Adventra Classic Tee",
+    productName: "Whizunik Command Classic Tee",
     variant: "White / M",
     quantity: 1,
     unitPrice: 1000,
@@ -338,7 +338,7 @@ export const BASELINE_ORDERS: EcommerceOrder[] = [
     customerName: "Rohan Verma",
     customerCity: "Bengaluru, KA",
     sku: "AD-PO-NVY-M",
-    productName: "Adventra Pique Polo",
+    productName: "Whizunik Command Pique Polo",
     variant: "Navy / M",
     quantity: 1,
     unitPrice: 1400,
@@ -462,12 +462,12 @@ export const BASELINE_INVENTORY: ProductInventory[] = [
 ];
 
 export const BASELINE_MAPPINGS: SkuMapping[] = [
-  { id: "map-1", channel: "Amazon", channelSku: "AMZ-TS-BLK-M", listingId: "ASIN-B08123456", whizunikSku: "AD-TS-BLK-M", productName: "Adventra Classic Tee", variant: "Black / M", warehouse: "WH-DEMO", mrp: 1499, sellingPrice: 1000, hsn: "61091000", gstRate: 5, status: "Active", safetyStock: 2 },
-  { id: "map-2", channel: "Shopify", channelSku: "DEMO-SH-101", listingId: "SH-VAR-99101", whizunikSku: "AD-TS-BLK-M", productName: "Adventra Classic Tee", variant: "Black / M", warehouse: "WH-DEMO", mrp: 1499, sellingPrice: 1000, hsn: "61091000", gstRate: 5, status: "Active", safetyStock: 0 },
-  { id: "map-3", channel: "Flipkart", channelSku: "FK-TS-BLK-M", listingId: "FSN-TSH98721", whizunikSku: "AD-TS-BLK-M", productName: "Adventra Classic Tee", variant: "Black / M", warehouse: "WH-DEMO", mrp: 1499, sellingPrice: 1000, hsn: "61091000", gstRate: 5, status: "Active", safetyStock: 2 },
-  { id: "map-4", channel: "Amazon", channelSku: "AMZ-TS-BLK-L", listingId: "ASIN-B08123457", whizunikSku: "AD-TS-BLK-L", productName: "Adventra Classic Tee", variant: "Black / L", warehouse: "WH-DEMO", mrp: 1499, sellingPrice: 1000, hsn: "61091000", gstRate: 5, status: "Active", safetyStock: 2 },
-  { id: "map-5", channel: "Amazon", channelSku: "AMZ-TS-WHT-M", listingId: "ASIN-B08123458", whizunikSku: "AD-TS-WHT-M", productName: "Adventra Classic Tee", variant: "White / M", warehouse: "WH-DEMO", mrp: 1499, sellingPrice: 1000, hsn: "61091000", gstRate: 5, status: "Active", safetyStock: 2 },
-  { id: "map-6", channel: "Amazon", channelSku: "AMZ-PO-NVY-M", listingId: "ASIN-B08123460", whizunikSku: "AD-PO-NVY-M", productName: "Adventra Pique Polo", variant: "Navy / M", warehouse: "WH-DEMO", mrp: 1999, sellingPrice: 1400, hsn: "61051000", gstRate: 5, status: "Active", safetyStock: 1 },
+  { id: "map-1", channel: "Amazon", channelSku: "AMZ-TS-BLK-M", listingId: "ASIN-B08123456", whizunikSku: "AD-TS-BLK-M", productName: "Whizunik Command Classic Tee", variant: "Black / M", warehouse: "WH-DEMO", mrp: 1499, sellingPrice: 1000, hsn: "61091000", gstRate: 5, status: "Active", safetyStock: 2 },
+  { id: "map-2", channel: "Shopify", channelSku: "DEMO-SH-101", listingId: "SH-VAR-99101", whizunikSku: "AD-TS-BLK-M", productName: "Whizunik Command Classic Tee", variant: "Black / M", warehouse: "WH-DEMO", mrp: 1499, sellingPrice: 1000, hsn: "61091000", gstRate: 5, status: "Active", safetyStock: 0 },
+  { id: "map-3", channel: "Flipkart", channelSku: "FK-TS-BLK-M", listingId: "FSN-TSH98721", whizunikSku: "AD-TS-BLK-M", productName: "Whizunik Command Classic Tee", variant: "Black / M", warehouse: "WH-DEMO", mrp: 1499, sellingPrice: 1000, hsn: "61091000", gstRate: 5, status: "Active", safetyStock: 2 },
+  { id: "map-4", channel: "Amazon", channelSku: "AMZ-TS-BLK-L", listingId: "ASIN-B08123457", whizunikSku: "AD-TS-BLK-L", productName: "Whizunik Command Classic Tee", variant: "Black / L", warehouse: "WH-DEMO", mrp: 1499, sellingPrice: 1000, hsn: "61091000", gstRate: 5, status: "Active", safetyStock: 2 },
+  { id: "map-5", channel: "Amazon", channelSku: "AMZ-TS-WHT-M", listingId: "ASIN-B08123458", whizunikSku: "AD-TS-WHT-M", productName: "Whizunik Command Classic Tee", variant: "White / M", warehouse: "WH-DEMO", mrp: 1499, sellingPrice: 1000, hsn: "61091000", gstRate: 5, status: "Active", safetyStock: 2 },
+  { id: "map-6", channel: "Amazon", channelSku: "AMZ-PO-NVY-M", listingId: "ASIN-B08123460", whizunikSku: "AD-PO-NVY-M", productName: "Whizunik Command Pique Polo", variant: "Navy / M", warehouse: "WH-DEMO", mrp: 1999, sellingPrice: 1400, hsn: "61051000", gstRate: 5, status: "Active", safetyStock: 1 },
   { id: "map-7", channel: "Amazon", channelSku: "AMZ-UNKNOWN", listingId: "ASIN-UNMAPPED-99", whizunikSku: "UNMAPPED", productName: "Unmapped Listing Item", variant: "Unknown", warehouse: "WH-DEMO", mrp: 999, sellingPrice: 999, hsn: "61091000", gstRate: 5, status: "Error", safetyStock: 0 },
 ];
 

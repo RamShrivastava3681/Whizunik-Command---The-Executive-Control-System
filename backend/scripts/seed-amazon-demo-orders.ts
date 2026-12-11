@@ -51,7 +51,7 @@ const amazonOrders = [
   {
     amazonOrderId: "902-1845936-5435065",
     amazonSku: "AMZ-TS-BLK-M",
-    productName: "Adventra Classic Tee",
+    productName: "Whizunik Command Classic Tee",
     colour: "Black",
     size: "M",
     quantity: 2,
@@ -77,7 +77,7 @@ const amazonOrders = [
   {
     amazonOrderId: "902-1845936-5435066",
     amazonSku: "AMZ-TS-BLK-L",
-    productName: "Adventra Classic Tee",
+    productName: "Whizunik Command Classic Tee",
     colour: "Black",
     size: "L",
     quantity: 1,
@@ -103,7 +103,7 @@ const amazonOrders = [
   {
     amazonOrderId: "902-1845936-5435067",
     amazonSku: "AMZ-TS-WHT-M",
-    productName: "Adventra Classic Tee",
+    productName: "Whizunik Command Classic Tee",
     colour: "White",
     size: "M",
     quantity: 3,
@@ -129,7 +129,7 @@ const amazonOrders = [
   {
     amazonOrderId: "902-1845936-5435068",
     amazonSku: "AMZ-PO-NVY-M",
-    productName: "Adventra Pique Polo",
+    productName: "Whizunik Command Pique Polo",
     colour: "Navy",
     size: "M",
     quantity: 2,

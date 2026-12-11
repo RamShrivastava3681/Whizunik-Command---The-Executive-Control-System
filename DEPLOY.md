@@ -1,4 +1,4 @@
-# 🚀 Adventra Platform — Deployment Guide
+# 🚀 Whizunik Command Platform — Deployment Guide
 
 ## Overview
 

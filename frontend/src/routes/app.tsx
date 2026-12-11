@@ -29,6 +29,7 @@ import {
   Store,
   Boxes,
   Tag,
+  Factory,
   RotateCcw,
   Link as LinkIcon,
 } from "lucide-react";
@@ -166,6 +167,17 @@ function buildNavSections(roles: string[]): NavSection[] {
         }
       : null;
 
+  // Manufacturing — visible to operations + admin (single Workbench entry)
+  const manufacturingSection: NavSection | null =
+    (isOperations || isAdmin)
+      ? {
+          type: "single",
+          label: "Manufacturing",
+          icon: Factory,
+          to: "/app/manufacturing",
+        }
+      : null;
+
   // Sales — a single entry labeled "Sales". The workbench page hosts the sales
   // navigation (Customers, Sales Orders, Proforma, Invoices, Credit Notes,
   // Activity History) as in-page tabs (including the Workbench overview),
@@ -278,6 +290,7 @@ function buildNavSections(roles: string[]): NavSection[] {
     financeSection,
     tallySection,
     procurementSection,
+    manufacturingSection,
     salesSection,
     crmSection,
     marketplaceSection,

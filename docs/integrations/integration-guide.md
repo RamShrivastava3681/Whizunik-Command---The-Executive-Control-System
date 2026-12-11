@@ -1,6 +1,6 @@
 # Integration Guide for External Developers
 
-This guide walks through integrating with the Adventra Platform API end to end,
+This guide walks through integrating with the Whizunik Command Platform API end to end,
 using JavaScript and Axios. All examples target the development base URL
 `http://localhost:4040`. Replace with your production base URL (configured via
 `APP_URL` / `CORS_ORIGIN`; no production URL is hard-coded in the repo).

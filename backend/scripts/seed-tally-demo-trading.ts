@@ -13,8 +13,8 @@ import { buildRecords, generateBatch } from "../src/services/tally/engine.js";
 type LineSpec = { sku: string; quantity: number };
 type InvoiceSpec = { number: string; lines: LineSpec[]; issueOffset: number; dueOffset: number };
 
-const CUSTOMER_NAME = "Adventra Demo Customer";
-const SUPPLIER_NAME = "Adventra Demo Supplier";
+const CUSTOMER_NAME = "Whizunik Command Demo Customer";
+const SUPPLIER_NAME = "Whizunik Command Demo Supplier";
 const CUSTOMER_GSTIN = "09AAACR5055K1Z5";
 const SUPPLIER_GSTIN = "27AABCT1332L1ZN";
 const UPDATED_BY = "seed-tally-demo-trading";
@@ -142,7 +142,7 @@ async function ensureCustomer(clientId: string) {
     customerType: "Retailer",
     paymentTermsDays: 30,
     paymentTermsType: "credit",
-    contactName: "Adventra Demo Contact",
+    contactName: "Whizunik Command Demo Contact",
     contactEmail: "demo.customer@example.com",
     contactPhone: "9876543210",
     notes: "Demo customer for Tally sales invoices.",
@@ -171,7 +171,7 @@ async function ensureSupplier(clientId: string) {
     status: "active",
     paymentTermsDays: 30,
     paymentTermsType: "credit",
-    contactName: "Adventra Demo Supplier Contact",
+    contactName: "Whizunik Command Demo Supplier Contact",
     contactEmail: "demo.supplier@example.com",
     contactPhone: "9876543211",
     notes: "Demo supplier for Tally purchase invoices.",

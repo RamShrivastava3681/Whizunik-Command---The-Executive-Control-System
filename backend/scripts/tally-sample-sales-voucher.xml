@@ -25,9 +25,9 @@
             <ISINVOICE>Yes</ISINVOICE>
             <REFERENCE>INV-2026-001</REFERENCE>
             <NARRATION>Sales voucher with billing address</NARRATION>
-            <PARTYLEDGERNAME>Adventra Demo Customer</PARTYLEDGERNAME>
-            <BASICBUYERNAME>Adventra Demo Customer</BASICBUYERNAME>
-            <BASICBASEPARTYNAME>Adventra Demo Customer</BASICBASEPARTYNAME>
+            <PARTYLEDGERNAME>Whizunik Command Demo Customer</PARTYLEDGERNAME>
+            <BASICBUYERNAME>Whizunik Command Demo Customer</BASICBUYERNAME>
+            <BASICBASEPARTYNAME>Whizunik Command Demo Customer</BASICBASEPARTYNAME>
             <PARTYGSTIN>09AAACR5055K1Z5</PARTYGSTIN>
             <PLACEOFSUPPLY>Uttar Pradesh</PLACEOFSUPPLY>
             <GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE>
@@ -40,7 +40,7 @@
             <ISDELIVERYSAMEASCONSIGNEE>No</ISDELIVERYSAMEASCONSIGNEE>
             <ISDISPATCHSAMEASCONSIGNOR>No</ISDISPATCHSAMEASCONSIGNOR>
             <LEDGERENTRIES.LIST>
-              <LEDGERNAME>Adventra Demo Customer</LEDGERNAME>
+              <LEDGERNAME>Whizunik Command Demo Customer</LEDGERNAME>
               <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
               <ISPARTYLEDGER>Yes</ISPARTYLEDGER>
               <AMOUNT>-11800.00</AMOUNT>

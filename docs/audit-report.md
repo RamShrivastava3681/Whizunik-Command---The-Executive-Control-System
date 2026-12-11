@@ -1,7 +1,7 @@
-# Adventra Platform API Documentation - Final Audit Report
+# Whizunik Command Platform API Documentation - Final Audit Report
 
 ## Overview
-This report summarizes the complete API documentation generated for the Adventra Platform codebase by inspecting actual implementation only. No endpoints, fields, or behaviors were invented; all documentation derives from code inspection.
+This report summarizes the complete API documentation generated for the Whizunik Command Platform codebase by inspecting actual implementation only. No endpoints, fields, or behaviors were invented; all documentation derives from code inspection.
 
 **Total endpoints documented:** 186 unique paths with 430+ HTTP operations across 38 modules  
 **Codebase inspected:** `backend/src/` (Express + TypeScript + DynamoDB single-table)  
@@ -141,7 +141,7 @@ This report summarizes the complete API documentation generated for the Adventra
 
 ## Conclusion
 
-The Adventra Platform API documentation is now complete and production-grade. The OpenAPI 3.1 specification covers all 186 discovered endpoints across 38 modules with accurate request/response schemas, authentication schemes, error formats, and code-level documentation. 
+The Whizunik Command Platform API documentation is now complete and production-grade. The OpenAPI 3.1 specification covers all 186 discovered endpoints across 38 modules with accurate request/response schemas, authentication schemes, error formats, and code-level documentation. 
 
 **Key audit findings:**
 1. Shared-DB mode has no per-user read isolation (documented as high-severity finding)

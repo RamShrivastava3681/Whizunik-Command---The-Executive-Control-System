@@ -1,6 +1,6 @@
 # Security Overview
 
-This document analyzes the security controls implemented in the Adventra
+This document analyzes the security controls implemented in the Whizunik Command
 Platform backend (`backend/src/`). It is analysis-only: no code was modified.
 Weaknesses discovered during the audit are highlighted at the end.
 

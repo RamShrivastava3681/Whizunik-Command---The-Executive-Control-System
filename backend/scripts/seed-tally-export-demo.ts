@@ -55,7 +55,7 @@ async function ensureConfig(): Promise<Tally.TallyConfig> {
   const config = await Tally.saveConfig(
     "shared",
     {
-      companyName: pick(existing?.companyName, "Adventra Demo Pvt Ltd"),
+      companyName: pick(existing?.companyName, "Whizunik Command Demo Pvt Ltd"),
       homeState: pick(existing?.homeState, "Uttar Pradesh"),
       gstin: pick(existing?.gstin, "09AABCU9603R1ZM"),
       gstRegistrationType: pick(existing?.gstRegistrationType, "Regular"),

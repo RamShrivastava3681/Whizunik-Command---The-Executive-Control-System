@@ -35,8 +35,8 @@ const itemsFor = (orderId: string) => ({
   payload: {
     AmazonOrderId: orderId,
     OrderItems: [
-      { OrderItemId: `${orderId}-A`, SellerSKU: "ADV-TEE-BLK-M", Title: "Adventra Tee Black M", QuantityOrdered: 1, ItemPrice: { Amount: "600.00", CurrencyCode: "INR" } },
-      { OrderItemId: `${orderId}-B`, SellerSKU: "ADV-CAP-RED", Title: "Adventra Cap Red", QuantityOrdered: 1, ItemPrice: { Amount: "400.00", CurrencyCode: "INR" } },
+      { OrderItemId: `${orderId}-A`, SellerSKU: "ADV-TEE-BLK-M", Title: "Whizunik Command Tee Black M", QuantityOrdered: 1, ItemPrice: { Amount: "600.00", CurrencyCode: "INR" } },
+      { OrderItemId: `${orderId}-B`, SellerSKU: "ADV-CAP-RED", Title: "Whizunik Command Cap Red", QuantityOrdered: 1, ItemPrice: { Amount: "400.00", CurrencyCode: "INR" } },
     ],
   },
 });
@@ -166,7 +166,7 @@ describe("order-items sync", () => {
     await amazonSync.run("order-items", CLIENT);
     expect(rows("MarketplaceAmazonOrderItem")).toHaveLength(6);
     const order = (await OrderModel.findByAmazonOrderId(CLIENT, "402-0000000-0000000"))!;
-    expect(order).toMatchObject({ amazonSku: "ADV-TEE-BLK-M", productName: "Adventra Tee Black M", quantity: 2, sellingPrice: 600 });
+    expect(order).toMatchObject({ amazonSku: "ADV-TEE-BLK-M", productName: "Whizunik Command Tee Black M", quantity: 2, sellingPrice: 600 });
     expect(order.itemsSyncedAt).toBeTruthy();
 
     const calls = vi.mocked(amazonSpApi.getOrderItems).mock.calls.length;

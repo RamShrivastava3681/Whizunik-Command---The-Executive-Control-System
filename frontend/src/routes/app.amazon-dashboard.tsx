@@ -982,7 +982,7 @@ export function AmazonDashboardPage() {
                 </Badge>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Live SP-API integration · {store === "all" ? "Adventra Sports (Amazon.in)" : store}
+                Live SP-API integration · {store === "all" ? "Whizunik Command Sports (Amazon.in)" : store}
               </p>
             </div>
 
@@ -1058,7 +1058,7 @@ export function AmazonDashboardPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Stores</SelectItem>
-                    <SelectItem value="adventra">Adventra Sports</SelectItem>
+                    <SelectItem value="adventra">Whizunik Command Sports</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

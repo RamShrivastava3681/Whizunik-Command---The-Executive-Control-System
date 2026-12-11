@@ -2,7 +2,7 @@
 
 ## Platform introduction
 
-The Adventra Platform backend (`insight-factor-backend`) is a Node.js/Express
+The Whizunik Command Platform backend (`insight-factor-backend`) is a Node.js/Express
 application written in TypeScript. It is a shared-database, role-based business
 operations platform that manages the full purchase-to-pay and order-to-cash
 cycle for a wholesale/e-commerce operation.

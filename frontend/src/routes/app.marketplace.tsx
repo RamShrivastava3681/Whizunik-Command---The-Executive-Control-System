@@ -656,7 +656,7 @@ export default function MarketplaceHubPage() {
       customerName: manualCustomerName.trim() || "Retail Direct Customer",
       customerCity: manualCustomerCity.trim() || "Mumbai, MH",
       sku: manualSku,
-      productName: targetMapping?.productName || "Adventra Apparel",
+      productName: targetMapping?.productName || "Whizunik Command Apparel",
       variant: targetMapping?.variant || "Standard",
       quantity: manualQuantity,
       unitPrice: manualUnitPrice,
@@ -808,7 +808,7 @@ export default function MarketplaceHubPage() {
             ? "Bengaluru, KA"
             : "Hyderabad, TS",
       sku: targetSku,
-      productName: isAmazon ? "B00551Q3CS [Card Book]" : "Adventra Classic Tee",
+      productName: isAmazon ? "B00551Q3CS [Card Book]" : "Whizunik Command Classic Tee",
       variant: isAmazon ? "Standard" : "Black / M",
       quantity: qty,
       unitPrice,
@@ -1205,7 +1205,7 @@ export default function MarketplaceHubPage() {
               ...m,
               whizunikSku: mapTargetSku,
               status: "Mapped",
-              productName: "Adventra Classic Tee",
+              productName: "Whizunik Command Classic Tee",
               variant: "White / M",
             }
           : m,
@@ -2853,11 +2853,11 @@ export default function MarketplaceHubPage() {
             </div>
           </div>
 
-          {/* Section 2: All 6 Seeded Adventra SKUs Inventory Table */}
+          {/* Section 2: All 6 Seeded Whizunik Command SKUs Inventory Table */}
           <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-4">
             <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Seeded Adventra Catalogue & Stock (Warehouse: WH-DEMO)
+                Seeded Whizunik Command Catalogue & Stock (Warehouse: WH-DEMO)
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 All channel SKUs point to one central WhizUnik inventory record. No duplicates

@@ -1,6 +1,6 @@
-# Adventra Platform — API Documentation
+# Whizunik Command Platform — API Documentation
 
-This is the complete, production-grade API reference for the Adventra Platform
+This is the complete, production-grade API reference for the Whizunik Command Platform
 (backend service name: `insight-factor-backend`). It documents every backend
 route, data model, workflow, integration, and security control as implemented
 in the source code.
@@ -12,7 +12,7 @@ in the source code.
 
 ## What the platform does
 
-The Adventra Platform is a multi-tenant (shared-DB, role-gated) business
+The Whizunik Command Platform is a multi-tenant (shared-DB, role-gated) business
 operations backend built on Node.js, Express, TypeScript, and Amazon DynamoDB.
 It manages the full purchase-to-pay and order-to-cash cycle:
 
