@@ -47,6 +47,7 @@ function bucketFor(label: string, type: string): (typeof SECTION_ORDER)[number] 
       return "PROCUREMENT & SUPPLIERS";
     case "Product Catalogue":
     case "Warehouse Control":
+    case "Factory":
       return "PRODUCTS & INVENTORY";
     case "Finance":
       return "FINANCE";

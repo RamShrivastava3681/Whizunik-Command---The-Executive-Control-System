@@ -13,9 +13,11 @@ import {
   Truck,
   ShoppingCart,
   ClipboardCheck,
+  ClipboardList,
   Wallet,
   Palette,
   Package,
+  PackagePlus,
   Users,
   Menu,
   Mail,
@@ -31,6 +33,8 @@ import {
   Tag,
   Factory,
   RotateCcw,
+  RefreshCw,
+  RouteIcon,
   Link as LinkIcon,
 } from "lucide-react";
 import { useTheme } from "@/lib/theme";
@@ -167,14 +171,24 @@ function buildNavSections(roles: string[]): NavSection[] {
         }
       : null;
 
-  // Manufacturing — visible to operations + admin (single Workbench entry)
+  // Factory — visible to operations + admin. Groups the manufacture workflow
+  // under a single "Factory" tab in the sidebar.
   const manufacturingSection: NavSection | null =
     (isOperations || isAdmin)
       ? {
-          type: "single",
-          label: "Manufacturing",
+          type: "group",
+          label: "Factory",
           icon: Factory,
-          to: "/app/manufacturing",
+          items: [
+            { to: "/app/manufacturing", label: "Manufacturing", icon: Factory },
+            { to: "/app/work-orders", label: "Work Orders", icon: ClipboardList },
+            { to: "/app/boms", label: "Bill of Materials", icon: PackagePlus },
+            { to: "/app/work-centers", label: "Work Centers", icon: Settings },
+            { to: "/app/routings", label: "Routings", icon: RouteIcon },
+            { to: "/app/material-issues", label: "Material Issues", icon: Truck },
+            { to: "/app/production-receipts", label: "Production Receipts", icon: Truck },
+            { to: "/app/mrp-plan", label: "MRP Plan", icon: RefreshCw },
+          ],
         }
       : null;
 
